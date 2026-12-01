@@ -1,0 +1,8 @@
+RewriteEngine On
+
+# Serve the React app for direct visits to frontend routes.
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{REQUEST_URI} !^/(api|assets|\.well-known)(/|$)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]

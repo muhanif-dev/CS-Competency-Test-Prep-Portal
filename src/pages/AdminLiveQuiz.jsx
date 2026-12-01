@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  GraduationCap,
   Lock,
   LogOut,
   Megaphone,
@@ -18,7 +19,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import AdminStudentsPanel from '../components/admin/AdminStudentsPanel'
+import AdminTeacherPanel from '../components/admin/AdminTeacherPanel'
 import PageHero from '../components/PageHero'
+import { adminTeacherRequest } from '../services/teacherService'
 import { getTopCompletedAttempts } from '../utils/adminLeaderboard'
 import {
   adminLogin,
@@ -47,8 +50,9 @@ export default function AdminLiveQuiz() {
   const [adminUser, setAdminUser] = useState('')
   const [checkingAuth, setCheckingAuth] = useState(true)
 
-  // Navigation Tabs: 'students' | 'attempts'
   const [activeTab, setActiveTab] = useState('students')
+  const [teacherRefreshKey, setTeacherRefreshKey] = useState(0)
+  const [teacherAlerts, setTeacherAlerts] = useState(null)
 
   // Login form state
   const [usernameInput, setUsernameInput] = useState('')
@@ -117,6 +121,10 @@ export default function AdminLiveQuiz() {
   }
 
   const handleRefreshActiveTab = () => {
+    if (activeTab === 'teachers') {
+      setTeacherRefreshKey((key) => key + 1)
+      return
+    }
     fetchAttempts()
     setStudentsRefreshKey((key) => key + 1)
   }
@@ -125,6 +133,27 @@ export default function AdminLiveQuiz() {
     if (!isAuthenticated) return
     fetchAttempts()
   }, [isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const controller = new AbortController()
+    function loadSummary() {
+      adminTeacherRequest('/summary', { signal: controller.signal })
+        .then((summary) => {
+          if (!controller.signal.aborted) setTeacherAlerts(summary)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setTeacherAlerts(null)
+        })
+    }
+
+    loadSummary()
+    const interval = setInterval(loadSummary, 30000)
+    return () => {
+      controller.abort()
+      clearInterval(interval)
+    }
+  }, [isAuthenticated, teacherRefreshKey])
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -359,7 +388,7 @@ export default function AdminLiveQuiz() {
   return (
     <>
       <PageHero
-        title="Live Quiz Administration & Result Portal"
+        title="Portal Administration"
         subtitle="Secure authorized administration panel for reviewing student live test attempts and publishing exam results."
       />
 
@@ -472,7 +501,7 @@ export default function AdminLiveQuiz() {
                 </div>
                 <div>
                   <h2 className="text-lg sm:text-xl font-bold text-ulm-dark">
-                    Live Quiz Administration
+                    Admin Dashboard
                   </h2>
                   <p className="text-xs text-gray-500">
                     Logged in as <span className="font-semibold text-ulm-purple">{adminUser}</span>
@@ -502,7 +531,7 @@ export default function AdminLiveQuiz() {
               </div>
             </div>
 
-            {/* Success / Error banners (shared by both tabs) */}
+            {/* Success / Error banners */}
             {actionSuccess && (
               <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-4 text-xs sm:text-sm font-semibold text-green-800">
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" />
@@ -568,7 +597,27 @@ export default function AdminLiveQuiz() {
                   {attempts.length}
                 </span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'teachers'}
+                onClick={() => setActiveTab('teachers')}
+                className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                  activeTab === 'teachers'
+                    ? 'bg-ulm-purple text-white shadow-xs'
+                    : 'text-ulm-dark hover:bg-ulm-lavender/60'
+                }`}
+              >
+                <GraduationCap className="h-4 w-4" />
+                <span>Teacher Access</span>
+                {teacherAlerts?.pending > 0 && <span className="rounded-full bg-ulm-lavender px-2 py-0.5 text-xs font-bold text-ulm-purple">{teacherAlerts.pending} pending</span>}
+                {teacherAlerts?.blocked > 0 && <span title="Blocked in the last 24 hours" className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800">{teacherAlerts.blocked} blocked</span>}
+              </button>
             </div>
+
+            {activeTab === 'teachers' && (
+              <AdminTeacherPanel refreshKey={teacherRefreshKey} onChanged={() => setTeacherRefreshKey((key) => key + 1)} />
+            )}
 
             {/* STUDENTS TAB: leaderboard students with search & removal */}
             {activeTab === 'students' && (

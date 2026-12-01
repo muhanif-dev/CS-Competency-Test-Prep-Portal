@@ -1,0 +1,228 @@
+import { randomBytes } from 'node:crypto'
+import mongoose from 'mongoose'
+import Student from '../models/Student.js'
+import TeacherQuiz from '../models/TeacherQuiz.js'
+import TeacherQuizAttempt from '../models/TeacherQuizAttempt.js'
+import { SUBJECT_MAP } from '../utils/questionPool.js'
+
+const ANSWER_IDS = ['A', 'B', 'C', 'D']
+const MAX_QUESTIONS = 100
+const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
+
+function readPage(value) {
+  const page = Number(value)
+  return Number.isSafeInteger(page) ? Math.min(10000, Math.max(1, page)) : 1
+}
+
+function text(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function readQuiz(data, publishing) {
+  const title = text(data?.title)
+  const description = text(data?.description)
+  const items = data?.questions
+  if (title.length < 2 || title.length > 120 || description.length > 600) {
+    return { error: 'Use a quiz title of 2–120 characters and a description of up to 600 characters.' }
+  }
+  if (!Array.isArray(items) || items.length > MAX_QUESTIONS || (publishing && items.length === 0)) {
+    return { error: publishing ? 'Publish a quiz with 1–100 questions.' : 'A draft can contain up to 100 questions.' }
+  }
+
+  const questions = []
+  for (const [index, item] of items.entries()) {
+    const { competencyId, correctAnswer } = item || {}
+    const question = text(item?.question)
+    const explanation = text(item?.explanation)
+    if (typeof competencyId !== 'string' || !Object.hasOwn(SUBJECT_MAP, competencyId) ||
+        question.length === 0 || question.length > 5000 || explanation.length > 2500 ||
+        !ANSWER_IDS.includes(correctAnswer) || !Array.isArray(item.options) || item.options.length !== 4) {
+      return { error: `Question ${index + 1} needs a subject, a prompt, four choices and a correct answer.` }
+    }
+
+    const options = ANSWER_IDS.map((id) => ({ id, text: text(item.options.find((option) => option?.id === id)?.text) }))
+    if (options.some((option) => !option.text || option.text.length > 1000)) {
+      return { error: `Question ${index + 1} needs four choices of up to 1000 characters each.` }
+    }
+    questions.push({ competencyId, question, options, correctAnswer, explanation })
+  }
+  return { quiz: { title, description, questions } }
+}
+
+function teacherQuizFilter(req) {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return null
+  return { _id: req.params.id, teacherId: req.teacher._id }
+}
+
+function notFound(res) {
+  return res.status(404).json({ error: 'Quiz not found.' })
+}
+
+export function getTeacherBank(req, res) {
+  const { subject } = req.query
+  if (typeof subject !== 'string' || !Object.hasOwn(SUBJECT_MAP, subject)) {
+    return res.status(400).json({ error: 'Choose a valid subject.' })
+  }
+  const search = text(req.query.search).slice(0, 100).toLowerCase()
+  const page = readPage(req.query.page)
+  const pageSize = 20
+  const bank = SUBJECT_MAP[subject].questions.map((item, index) => ({
+    id: `${subject}:${index}`,
+    competencyId: subject,
+    question: item.question,
+    topic: item.topic,
+    options: item.options,
+    correctAnswer: item.correctAnswer,
+    explanation: item.explanation,
+  }))
+  const matches = search
+    ? bank.filter((item) => item.question.toLowerCase().includes(search) || item.topic?.toLowerCase().includes(search))
+    : bank
+  return res.json({
+    questions: matches.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    totalPages: Math.max(1, Math.ceil(matches.length / pageSize)),
+  })
+}
+
+export async function listTeacherQuizzes(req, res) {
+  const page = readPage(req.query.page)
+  const pageSize = 20
+  const filter = { teacherId: req.teacher._id }
+  const [quizzes, total] = await Promise.all([
+    TeacherQuiz.find(filter).select(QUIZ_LIST_FIELDS).sort({ updatedAt: -1, _id: -1 })
+      .skip((page - 1) * pageSize).limit(pageSize).lean(),
+    TeacherQuiz.countDocuments(filter),
+  ])
+  return res.json({ quizzes, page, totalPages: Math.max(1, Math.ceil(total / pageSize)) })
+}
+
+export async function createTeacherQuiz(req, res) {
+  const parsed = readQuiz(req.body, false)
+  if (parsed.error) return res.status(400).json({ error: parsed.error })
+
+  const quiz = await TeacherQuiz.create({ ...parsed.quiz, teacherId: req.teacher._id })
+  return res.status(201).json({ quiz })
+}
+
+export async function getTeacherQuiz(req, res) {
+  const filter = teacherQuizFilter(req)
+  const quiz = filter && await TeacherQuiz.findOne(filter).lean()
+  return quiz ? res.json({ quiz }) : notFound(res)
+}
+
+async function writeTeacherQuiz(req, res, publishing) {
+  const filter = teacherQuizFilter(req)
+  if (!filter) return notFound(res)
+  const parsed = readQuiz(req.body, publishing)
+  if (parsed.error) return res.status(400).json({ error: parsed.error })
+
+  const update = parsed.quiz
+  if (publishing) {
+    await TeacherQuiz.init()
+    Object.assign(update, {
+      status: 'published',
+      joinCode: randomBytes(12).toString('base64url'),
+      publishedAt: new Date(),
+    })
+  }
+  const quiz = await TeacherQuiz.findOneAndUpdate({ ...filter, status: 'draft' }, { $set: update }, { new: true }).lean()
+  if (quiz) return res.json({ quiz })
+  if (!await TeacherQuiz.exists(filter)) return notFound(res)
+  return res.status(409).json({ error: 'Published quizzes are locked. Refresh to see the latest version.' })
+}
+
+export function saveTeacherQuiz(req, res) {
+  return writeTeacherQuiz(req, res, false)
+}
+
+export function publishTeacherQuiz(req, res) {
+  return writeTeacherQuiz(req, res, true)
+}
+
+function publicScore(attempt) {
+  if (!attempt) return null
+  return {
+    correct: attempt.correct,
+    total: attempt.total,
+    percentage: Math.round(attempt.correct * 100 / attempt.total),
+    submittedAt: attempt.submittedAt,
+  }
+}
+
+export async function listTeacherQuizResults(req, res) {
+  const filter = teacherQuizFilter(req)
+  const quiz = filter && await TeacherQuiz.exists(filter)
+  if (!quiz) return notFound(res)
+
+  const page = readPage(req.query.page)
+  const pageSize = 25
+  const attemptFilter = { quizId: quiz._id }
+  const [attempts, total] = await Promise.all([
+    TeacherQuizAttempt.find(attemptFilter).select('studentId correct total submittedAt')
+      .sort({ submittedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize)
+      .populate('studentId', 'fullName university').lean(),
+    TeacherQuizAttempt.countDocuments(attemptFilter),
+  ])
+  return res.json({
+    results: attempts.map((attempt) => ({
+      id: attempt._id,
+      studentName: attempt.studentId?.fullName || 'Removed student',
+      institution: attempt.studentId?.university,
+      ...publicScore(attempt),
+    })),
+    page,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  })
+}
+
+async function getPublishedQuiz(req, res) {
+  if (!mongoose.isObjectIdOrHexString(req.studentId) || !await Student.exists({ _id: req.studentId })) {
+    res.status(401).json({ error: 'Sign in with an active student account.' })
+    return null
+  }
+  const { code } = req.params
+  const quiz = /^[\w-]{16}$/.test(code) && await TeacherQuiz.findOne({ joinCode: code, status: 'published' }).lean()
+  if (!quiz) notFound(res)
+  return quiz
+}
+
+export async function joinTeacherQuiz(req, res) {
+  const quiz = await getPublishedQuiz(req, res)
+  if (!quiz) return
+  const attempt = await TeacherQuizAttempt.findById(`${quiz._id}:${req.studentId}`).select('correct total submittedAt').lean()
+  return res.json({
+    quiz: {
+      title: quiz.title,
+      description: quiz.description,
+      questions: quiz.questions.map(({ competencyId, question, options }) => ({ competencyId, question, options })),
+    },
+    result: publicScore(attempt),
+  })
+}
+
+export async function submitTeacherQuiz(req, res) {
+  const quiz = await getPublishedQuiz(req, res)
+  if (!quiz) return
+  const answers = req.body?.answers
+  if (!Array.isArray(answers) || answers.length !== quiz.questions.length ||
+      answers.some((answer) => answer !== null && !ANSWER_IDS.includes(answer))) {
+    return res.status(400).json({ error: 'Send one valid choice or an unanswered value for each question.' })
+  }
+
+  const id = `${quiz._id}:${req.studentId}`
+  const score = quiz.questions.reduce((total, question, i) => total + Number(question.correctAnswer === answers[i]), 0)
+  let attempt
+  try {
+    attempt = await TeacherQuizAttempt.findOneAndUpdate({ _id: id }, {
+      $setOnInsert: {
+        quizId: quiz._id, studentId: req.studentId,
+        correct: score, total: quiz.questions.length, submittedAt: new Date(),
+      },
+    }, { upsert: true, new: true }).lean()
+  } catch (error) {
+    if (error.code !== 11000) throw error
+    attempt = await TeacherQuizAttempt.findById(id).lean()
+  }
+  return res.json({ result: publicScore(attempt) })
+}

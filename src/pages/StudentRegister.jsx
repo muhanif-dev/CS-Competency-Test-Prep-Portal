@@ -209,6 +209,9 @@ export default function StudentRegister() {
             Log In
           </Link>
         </p>
+        <p className="mt-3 text-center text-sm text-gray-500">
+          <Link to="/teacher/request" className="font-semibold text-ulm-purple hover:underline">Request teacher access</Link>
+        </p>
       </div>
     </section>
   )

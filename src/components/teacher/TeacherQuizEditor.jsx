@@ -1,0 +1,308 @@
+import { ChevronDown } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { competencies, getCompetencyById } from '../../data/competencies'
+import { teacherRequest } from '../../services/teacherService'
+import PageControls from './PageControls'
+import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryButtonClass } from './teacherStyles'
+
+const OPTION_IDS = ['A', 'B', 'C', 'D']
+const MAX_QUESTIONS = 100
+
+function TeacherBank({ onAdd, selected, atLimit }) {
+  const [subject, setSubject] = useState(competencies[0].id)
+  const [input, setInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [bank, setBank] = useState(null)
+  const [expandedQuestionId, setExpandedQuestionId] = useState(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    teacherRequest('/bank', { params: { subject, search, page }, signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setBank(data)
+        setError('')
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err.message)
+      })
+    return () => controller.abort()
+  }, [subject, search, page, retry])
+
+  function changeSubject(event) {
+    setBank(null)
+    setError('')
+    setSubject(event.target.value)
+    setPage(1)
+  }
+
+  function searchBank() {
+    setBank(null)
+    setError('')
+    setSearch(input.trim())
+    setPage(1)
+    setRetry((value) => value + 1)
+  }
+
+  function changePage(nextPage) {
+    setBank(null)
+    setPage(nextPage)
+  }
+
+  return (
+    <section className={`${panelClass} space-y-4`} aria-label="Question bank">
+      <h2 className="text-lg font-bold text-ulm-dark">Question Bank</h2>
+      <label className={labelClass}>
+        Bank subject
+        <select value={subject} onChange={changeSubject} className={inputClass}>
+          {competencies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <div className="flex items-end gap-2">
+        <label className={`${labelClass} min-w-0 flex-1`}>
+          Search questions
+          <input value={input} maxLength={100} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            searchBank()
+          }} className={inputClass} />
+        </label>
+        <button type="button" onClick={searchBank} className={secondaryButtonClass}>Search</button>
+      </div>
+      {error ? (
+        <div role="alert" className={errorClass}>
+          {error} <button type="button" onClick={searchBank} className="font-semibold underline">Retry</button>
+        </div>
+      ) : !bank ? <p role="status" className="text-sm text-gray-600">Loading questions…</p> : (
+        <>
+          {bank.questions.length === 0 ? <p className="text-sm text-gray-600">No matching questions.</p> : (
+            <ul className="max-h-[30rem] space-y-2 overflow-y-auto pr-1">
+              {bank.questions.map((question) => {
+                const alreadyAdded = selected.some((item) => item.competencyId === question.competencyId && item.question === question.question)
+                const isExpanded = expandedQuestionId === question.id
+                const detailsId = `bank-question-details-${question.id}`
+                return (
+                  <li key={question.id} className="rounded-xl border border-ulm-lavender p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="whitespace-pre-wrap break-words text-sm font-medium text-ulm-dark">{question.question}</p>
+                        {question.topic && <p className="mt-1 text-xs text-gray-600">{question.topic}</p>}
+                      </div>
+                      <div className="flex shrink-0 items-stretch gap-2">
+                        <button type="button" className={secondaryButtonClass} disabled={alreadyAdded || atLimit}
+                          onClick={() => onAdd(question)} aria-label={`Add bank question ${question.question}`}>
+                          {alreadyAdded ? 'Added' : 'Add'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-controls={detailsId}
+                          aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${question.question}`}
+                          className="group inline-flex w-10 items-center justify-center rounded-lg border border-ulm-purple/25 text-ulm-purple transition hover:bg-ulm-lavender/50 focus-visible:outline-2 focus-visible:outline-ulm-purple"
+                          onClick={() => setExpandedQuestionId(isExpanded ? null : question.id)}
+                        >
+                          <ChevronDown className="h-4 w-4 transition-transform group-aria-expanded:rotate-180" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                    <div id={detailsId} hidden={!isExpanded}>
+                      {isExpanded && (
+                        <dl className="mt-3 space-y-2 border-t border-ulm-lavender pt-3 text-sm text-gray-700">
+                          <div>
+                            <dt className="font-semibold text-ulm-dark">Subject</dt>
+                            <dd>{getCompetencyById(question.competencyId)?.name}</dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-ulm-dark">Options</dt>
+                            <dd>
+                              <ul className="space-y-1">
+                                {question.options.map(({ id, text }) => (
+                                  <li key={id} className="whitespace-pre-wrap break-words"><span className="font-semibold">{id}.</span> {text}</li>
+                                ))}
+                              </ul>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-ulm-dark">Correct answer</dt>
+                            <dd>{question.correctAnswer}</dd>
+                          </div>
+                          {question.explanation && (
+                            <div>
+                              <dt className="font-semibold text-ulm-dark">Explanation</dt>
+                              <dd className="whitespace-pre-wrap break-words">{question.explanation}</dd>
+                            </div>
+                          )}
+                        </dl>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <PageControls page={bank.page} totalPages={bank.totalPages} onChange={changePage} />
+        </>
+      )}
+    </section>
+  )
+}
+
+function QuestionFields({ question, onChange }) {
+  return (
+    <div className="grid gap-3 border-t border-ulm-lavender p-4 sm:grid-cols-2">
+      <label className={labelClass}>
+        Subject
+        <select className={inputClass} value={question.competencyId} onChange={(e) => onChange({ competencyId: e.target.value })}>
+          {competencies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <label className={labelClass}>
+        Correct answer
+        <select className={inputClass} value={question.correctAnswer} onChange={(e) => onChange({ correctAnswer: e.target.value })}>
+          <option value="">Select an answer</option>
+          {OPTION_IDS.map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </label>
+      <label className={`${labelClass} sm:col-span-2`}>
+        Question
+        <textarea className={inputClass} rows={3} maxLength={5000} value={question.question} onChange={(e) => onChange({ question: e.target.value })} />
+      </label>
+      {question.options.map(({ id, text }) => (
+        <label key={id} className={labelClass}>
+          Option {id}
+          <input className={inputClass} maxLength={1000} value={text} onChange={(e) => onChange({
+            options: question.options.map((option) => option.id === id ? { id, text: e.target.value } : option),
+          })} />
+        </label>
+      ))}
+      <label className={`${labelClass} sm:col-span-2`}>
+        Explanation (optional)
+        <textarea className={inputClass} rows={2} maxLength={2500} value={question.explanation} onChange={(e) => onChange({ explanation: e.target.value })} />
+      </label>
+    </div>
+  )
+}
+
+export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
+  const [title, setTitle] = useState(quiz?.title || '')
+  const [description, setDescription] = useState(quiz?.description || '')
+  const [questions, setQuestions] = useState(() => (quiz?.questions || []).map((question, index) => ({
+    ...question, explanation: question.explanation || '', localId: index,
+  })))
+  const nextId = useRef(questions.length)
+  const [expanded, setExpanded] = useState(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  function addQuestion(question) {
+    if (questions.length >= MAX_QUESTIONS) return
+    const localId = nextId.current++
+    setQuestions((items) => [...items, { ...question, explanation: question.explanation || '', localId }])
+    if (!question.question) setExpanded(localId)
+  }
+
+  function addCustomQuestion() {
+    addQuestion({
+      question: '', competencyId: competencies[0].id, correctAnswer: '',
+      options: OPTION_IDS.map((id) => ({ id, text: '' })),
+    })
+  }
+
+  async function save(event) {
+    event.preventDefault()
+    const publishing = event.nativeEvent.submitter?.value === 'publish'
+    if (publishing && !window.confirm('Publish this quiz? Its questions will be locked once students can join.')) return
+    const draft = {
+      title, description,
+      questions: questions.map(({ competencyId, question, options, correctAnswer, explanation }) => ({
+        competencyId, question, options, correctAnswer, explanation,
+      })),
+    }
+    setPending(true)
+    setError('')
+    try {
+      const path = quiz?._id ? `/quizzes/${quiz._id}` : '/quizzes'
+      const { quiz: saved } = await teacherRequest(publishing ? `${path}/publish` : path, {
+        method: quiz?._id && !publishing ? 'PUT' : 'POST', data: draft,
+      })
+      onSaved(saved)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-ulm-dark">{quiz ? 'Edit Draft' : 'Create Quiz'}</h2>
+        <button type="button" disabled={pending} onClick={onBack} className={secondaryButtonClass}>Back to quizzes</button>
+      </div>
+      <fieldset disabled={pending} className="space-y-5">
+        <div className={`${panelClass} space-y-4`}>
+          <label className={labelClass}>
+            Quiz title
+            <input value={title} onChange={(e) => setTitle(e.target.value)} minLength={2} maxLength={120} required className={inputClass} />
+          </label>
+          <label className={labelClass}>
+            Description (optional)
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={600} className={inputClass} />
+          </label>
+        </div>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+          <TeacherBank onAdd={addQuestion} selected={questions} atLimit={questions.length >= MAX_QUESTIONS} />
+          <section className={`${panelClass} min-w-0 space-y-4`} aria-label="Selected questions">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-ulm-dark">Questions <span className="text-sm font-medium text-gray-600">{questions.length}/{MAX_QUESTIONS}</span></h2>
+              <button type="button" className={secondaryButtonClass} disabled={questions.length >= MAX_QUESTIONS} onClick={addCustomQuestion}>Add custom question</button>
+            </div>
+            {questions.length === 0 && <p className="text-sm text-gray-600">Add a bank question or write your own.</p>}
+            <ol className="space-y-2">
+              {questions.map((question, index) => {
+                const isExpanded = expanded === question.localId
+                const detailsId = `selected-question-details-${question.localId}`
+                const toggleDetails = () => setExpanded((current) => current === question.localId ? null : question.localId)
+
+                return (
+                  <li key={question.localId} className="rounded-xl border border-ulm-lavender">
+                    <div className="flex items-center gap-2 p-3">
+                      <button type="button" className="min-w-0 flex-1 truncate rounded-lg text-left text-sm font-semibold text-ulm-dark hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple"
+                        aria-expanded={isExpanded} aria-controls={detailsId} onClick={toggleDetails}>
+                        {index + 1}. {question.question || 'New custom question'}
+                      </button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button type="button" aria-label={`Remove question ${index + 1}`} className="rounded px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                          onClick={() => setQuestions((items) => items.filter((item) => item.localId !== question.localId))}>
+                          Remove
+                        </button>
+                        <button type="button" aria-label={`${isExpanded ? 'Hide' : 'Show'} details for question ${index + 1}`}
+                          aria-expanded={isExpanded} aria-controls={detailsId} onClick={toggleDetails}
+                          className="group inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ulm-purple/25 text-ulm-purple transition hover:bg-ulm-lavender/50 focus-visible:outline-2 focus-visible:outline-ulm-purple">
+                          <ChevronDown className="h-4 w-4 transition-transform group-aria-expanded:rotate-180" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                    <div id={detailsId} hidden={!isExpanded}>
+                      {isExpanded && <QuestionFields question={question} onChange={(updates) => {
+                        setQuestions((items) => items.map((item) => item.localId === question.localId ? { ...item, ...updates } : item))
+                      }} />}
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </section>
+        </div>
+        {error && <p role="alert" className={errorClass}>{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="submit" value="save" className={quiz ? secondaryButtonClass : buttonClass}>{pending ? 'Saving…' : 'Save draft'}</button>
+          {quiz && <button type="submit" value="publish" className={buttonClass} disabled={questions.length === 0}>Publish quiz</button>}
+        </div>
+      </fieldset>
+    </form>
+  )
+}

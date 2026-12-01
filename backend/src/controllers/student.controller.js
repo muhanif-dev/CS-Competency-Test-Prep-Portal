@@ -107,11 +107,11 @@ export async function submitQuizAttempt(req, res) {
 
     if (quizType === 'live') {
       // ---- LIVE QUIZ ----
-      if (!liveAttemptId) {
+      if (!mongoose.isValidObjectId(liveAttemptId)) {
         return res.status(400).json({ error: 'Valid liveAttemptId is required for live quiz submission.' })
       }
 
-      const liveAttempt = await LiveQuizAttempt.findById(liveAttemptId)
+      const liveAttempt = await LiveQuizAttempt.findOne({ _id: liveAttemptId, studentId })
       if (!liveAttempt) {
         return res.status(404).json({ error: 'Live quiz attempt not found.' })
       }

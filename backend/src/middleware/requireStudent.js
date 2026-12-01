@@ -2,15 +2,28 @@ import jwt from 'jsonwebtoken'
 
 const JWT_SECRET = process.env.JWT_SECRET
 
+function getBearerToken(req) {
+  const authHeader = req.headers.authorization || ''
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null
+}
+
+export function getOptionalStudentId(req) {
+  const token = getBearerToken(req)
+  if (!token || !JWT_SECRET) return null
+  try {
+    const payload = jwt.verify(token, JWT_SECRET)
+    return payload.role === 'student' ? payload.sub : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Express middleware: Verifies student JWT and attaches studentId to req.
  * Usage: router.get('/protected', requireStudent, handler)
  */
 export function requireStudent(req, res, next) {
-  const authHeader = req.headers.authorization || ''
-  const token = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : null
+  const token = getBearerToken(req)
 
   if (!token) {
     return res.status(401).json({

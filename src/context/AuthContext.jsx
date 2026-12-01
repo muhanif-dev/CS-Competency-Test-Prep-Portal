@@ -5,7 +5,6 @@ import {
   loginStudent,
   registerStudent,
   removeStoredToken,
-  setStoredToken,
 } from '../services/studentService'
 
 const AuthContext = createContext(null)

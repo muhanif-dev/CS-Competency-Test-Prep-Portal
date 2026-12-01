@@ -14,9 +14,6 @@ let localAttempts = []
 
 function loadLocalAttempts() {
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true })
-    }
     if (fs.existsSync(ATTEMPTS_FILE)) {
       const raw = fs.readFileSync(ATTEMPTS_FILE, 'utf8')
       localAttempts = JSON.parse(raw)
@@ -45,13 +42,7 @@ loadLocalAttempts()
 
 export async function createAttempt(data) {
   if (mongoose.connection.readyState === 1) {
-    try {
-      const attempt = new LiveQuizAttempt(data)
-      await attempt.save()
-      return attempt
-    } catch (err) {
-      console.warn('Mongoose createAttempt failed, saving to local store:', err.message)
-    }
+    return LiveQuizAttempt.create(data)
   }
 
   // Fallback: Local store
@@ -164,6 +155,8 @@ export async function deleteAllAttempts() {
   }
 
   const previousAttempts = localAttempts
+  if (previousAttempts.length === 0) return deletedCount
+
   localAttempts = []
   if (!saveLocalAttempts()) {
     localAttempts = previousAttempts
@@ -200,6 +193,6 @@ export async function bulkAnnounceAll(isAnnounced) {
       count += 1
     }
   }
-  saveLocalAttempts()
+  if (localAttempts.length > 0) saveLocalAttempts()
   return count
 }

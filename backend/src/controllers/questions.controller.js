@@ -9,9 +9,10 @@ import ProgrammingQuestion from '../models/ProgrammingQuestion.js';
 import SoftwareEngineeringQuestion from '../models/SoftwareEngineeringQuestion.js';
 import AiMlQuestion from '../models/AiMlQuestion.js';
 import DsaQuestion from '../models/DsaQuestion.js';
-import { getQuestionBatch, SUBJECT_MAP } from '../utils/questionPool.js';
+import { getQuestionBatch, shuffleArray, SUBJECT_MAP } from '../utils/questionPool.js';
 
 const MAX_QUESTIONS = 100;
+const PRACTICE_DIFFICULTIES = ["Easy", "Medium", "Hard", "Mixed"];
 
 const questionModels = {
   databases: DatabaseQuestion,
@@ -26,204 +27,97 @@ const questionModels = {
   'data-structures-algorithms': DsaQuestion,
 };
 
+function formatPracticeQuiz(batch, difficulty) {
+  const questions = batch.questions.map((question, index) => ({
+    id: `q${index + 1}`,
+    question: question.question,
+    options: question.options,
+    correctAnswer: question.correctAnswer,
+    explanation: question.explanation || "",
+    difficulty: question.difficulty,
+    competencyName: question.competencyName,
+    competencyId: question.competencyId,
+  }));
+
+  return {
+    questions,
+    meta: {
+      competencyId: batch.competencyId,
+      competencyArea: batch.competencyName,
+      numberOfQuestions: questions.length,
+      difficulty,
+      source: "database",
+      generatedAt: Date.now(),
+    },
+  };
+}
+
 export async function getRandomQuiz(req, res) {
-  try {
-    const { competencyId, difficulty = "Mixed" } = req.query;
-    const count = parseInt(req.query.count, 10) || 10;
-    const numberOfQuestions = Math.min(Math.max(count, 1), MAX_QUESTIONS);
+  const { competencyId, difficulty = "Mixed" } = req.query;
+  const count = Math.min(Math.max(parseInt(req.query.count, 10) || 10, 1), MAX_QUESTIONS);
+  const isFullMock = competencyId === "all" || competencyId === "all-subjects";
 
-    if (!competencyId) {
-      return res.status(400).json({
-        error: "A competency area is required to generate a quiz.",
-      });
-    }
+  if (typeof competencyId !== "string" || !competencyId) {
+    return res.status(400).json({ error: "A competency area is required to generate a quiz." });
+  }
 
-    // If MongoDB is not connected, use the embedded fallback question pool
-    if (mongoose.connection.readyState !== 1) {
-      const batch = await getQuestionBatch({
-        competencyId,
-        count: numberOfQuestions,
-        difficulty,
-      });
+  if (!PRACTICE_DIFFICULTIES.includes(difficulty)) {
+    return res.status(400).json({ error: "Select a valid practice quiz difficulty." });
+  }
 
-      const questions = batch.questions.map((q, index) => ({
-        id: `q${index + 1}`,
-        question: q.question,
-        options: q.options,
-        correctAnswer: q.correctAnswer,
-        explanation: q.explanation || "",
-        difficulty: q.difficulty,
-        competencyName: q.competencyName,
-        competencyId: q.competencyId,
-      }));
+  if (!isFullMock && !Object.hasOwn(questionModels, competencyId)) {
+    return res.status(404).json({ error: "Quiz generation is not currently available for this subject." });
+  }
 
-      return res.json({
-        questions,
-        meta: {
-          competencyId: batch.competencyId,
-          competencyArea: batch.competencyName,
-          numberOfQuestions: questions.length,
-          difficulty,
-          source: "database",
-          generatedAt: Date.now(),
-        },
-      });
-    }
-
-    const match = {};
-    if (difficulty && difficulty !== "Mixed") {
-      match.difficulty = difficulty;
-    }
-
-    // ----------------------------------------------------
-    // ALL SUBJECTS (FULL MOCK TEST)
-    // ----------------------------------------------------
-    if (competencyId === 'all' || competencyId === 'all-subjects') {
-      const allModels = Object.values(questionModels);
-      const perModel = Math.max(1, Math.ceil(numberOfQuestions / allModels.length));
-
-      const sampledArrays = await Promise.all(
-        allModels.map(model =>
-          model.aggregate([
-            { $match: match },
-            { $sample: { size: perModel } }
-          ])
-        )
-      );
-
-      let combined = sampledArrays.flat();
-
-      if (combined.length === 0) {
-        return res.status(404).json({
-          error: "No practice questions are currently available across subjects.",
-        });
-      }
-
-      // Fisher-Yates shuffle
-      for (let i = combined.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [combined[i], combined[j]] = [combined[j], combined[i]];
-      }
-
-      combined = combined.slice(0, numberOfQuestions);
-
-      const questions = combined.map((q, index) => ({
-        id: `q${index + 1}`,
-        question: q.question,
-        options: q.options,
-        correctAnswer: q.correctAnswer,
-        explanation: q.explanation || "",
-        difficulty: q.difficulty,
-        competencyName: q.competencyName,
-        competencyId: q.competencyId,
-      }));
-
-      return res.json({
-        questions,
-        meta: {
-          competencyId: 'all',
-          competencyArea: 'All Subjects (Full Mock Test)',
-          numberOfQuestions: questions.length,
-          difficulty,
-          source: "database",
-          generatedAt: Date.now(),
-        },
-      });
-    }
-
-    // ----------------------------------------------------
-    // SINGLE SUBJECT
-    // ----------------------------------------------------
-    const QuestionModel = questionModels[competencyId];
-
-    if (!QuestionModel) {
-      return res.status(404).json({
-        error: `Quiz generation is not currently available for this subject.`,
-      });
-    }
-
-    const available = await QuestionModel.countDocuments(match);
-
-    if (available === 0) {
-      return res.status(404).json({
-        error:
-          "No practice questions are currently available for this subject.",
-      });
-    }
-
-    if (available < numberOfQuestions) {
-      return res.status(400).json({
-        error: `Only ${available} practice questions are currently available for this subject. Please reduce the requested number of questions.`,
-      });
-    }
-
-    const sampled = await QuestionModel.aggregate([
-      {
-        $match: match,
-      },
-      {
-        $sample: {
-          size: numberOfQuestions,
-        },
-      },
-    ]);
-
-    const questions = sampled.map((q, index) => ({
-      id: `q${index + 1}`,
-      question: q.question,
-      options: q.options,
-      correctAnswer: q.correctAnswer,
-      explanation: q.explanation || "",
-      difficulty: q.difficulty,
-      competencyName: q.competencyName,
-      competencyId: q.competencyId,
-    }));
-
-    return res.json({
-      questions,
-      meta: {
-        competencyId,
-        competencyArea: sampled[0]?.competencyName,
-        numberOfQuestions: questions.length,
-        difficulty,
-        source: "database",
-        generatedAt: Date.now(),
-      },
-    });
-  } catch (err) {
-    console.warn("MongoDB query failed, falling back to embedded question pool:", err.message);
+  if (mongoose.connection.readyState === 1) {
     try {
-      const batch = await getQuestionBatch({
-        competencyId: req.query.competencyId,
-        count: Math.min(Math.max(parseInt(req.query.count, 10) || 10, 1), MAX_QUESTIONS),
-        difficulty: req.query.difficulty || "Mixed",
-      });
-      const questions = batch.questions.map((q, index) => ({
-        id: `q${index + 1}`,
-        question: q.question,
-        options: q.options,
-        correctAnswer: q.correctAnswer,
-        explanation: q.explanation || "",
-        difficulty: q.difficulty,
-        competencyName: q.competencyName,
-        competencyId: q.competencyId,
-      }));
-      return res.json({
-        questions,
-        meta: {
-          competencyId: batch.competencyId,
-          competencyArea: batch.competencyName,
-          numberOfQuestions: questions.length,
-          difficulty: req.query.difficulty || "Mixed",
-          source: "database",
-          generatedAt: Date.now(),
-        },
-      });
-    } catch (fallbackErr) {
-      return res.status(500).json({
-        error: fallbackErr.message || "We could not generate the quiz right now. Please try again later.",
-      });
+      const match = difficulty === "Mixed" ? {} : { difficulty };
+      const sampleQuestions = (model, size) => model.aggregate([
+        { $match: match },
+        { $sample: { size } },
+      ]);
+
+      if (isFullMock) {
+        const models = Object.values(questionModels);
+        const perSubject = Math.ceil(count / models.length);
+        const sampled = (await Promise.all(models.map((model) => sampleQuestions(model, perSubject)))).flat();
+        if (sampled.length >= count) {
+          const questions = shuffleArray(sampled).slice(0, count);
+          return res.json(formatPracticeQuiz({
+            questions,
+            competencyId: "all",
+            competencyName: "All Subjects (Full Mock Test)",
+          }, difficulty));
+        }
+      } else {
+        const model = questionModels[competencyId];
+        const available = await model.countDocuments(match);
+
+        if (available >= count) {
+          const questions = await sampleQuestions(model, count);
+          return res.json(formatPracticeQuiz({
+            questions,
+            competencyId,
+            competencyName: SUBJECT_MAP[competencyId].name,
+          }, difficulty));
+        }
+
+        if (available > 0 || (difficulty !== "Mixed" && await model.exists({}))) {
+          return res.status(400).json({
+            error: `Only ${available} practice questions are currently available for this subject. Reduce the question count or select a different difficulty.`,
+          });
+        }
+      }
+    } catch (error) {
+      console.warn("Practice quiz database query failed, using bundled questions:", error.message);
     }
+  }
+
+  try {
+    const batch = await getQuestionBatch({ competencyId, count, difficulty });
+    return res.json(formatPracticeQuiz(batch, difficulty));
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
   }
 }
 

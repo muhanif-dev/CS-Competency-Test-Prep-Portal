@@ -8,11 +8,13 @@ import {
 } from '../controllers/questions.controller.js'
 import { requireStudent } from '../middleware/requireStudent.js'
 import { requireAdmin } from '../utils/adminAuth.js'
+import { generateAiQuiz } from '../controllers/aiQuiz.controller.js'
 
 const router = express.Router()
 
 // GET /api/questions/quiz (requires student authentication)
 router.get('/quiz', requireStudent, getRandomQuiz)
+router.post('/ai', requireStudent, generateAiQuiz)
 
 // GET /api/questions/summary (public for browsing subjects)
 router.get('/summary', getSubjectsSummary)

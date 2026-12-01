@@ -81,6 +81,10 @@ const liveQuizAttemptSchema = new mongoose.Schema(
       required: true,
       enum: [20, 50, 100],
     },
+    competencyName: {
+      type: String,
+      trim: true,
+    },
     sessionToken: {
       type: String,
       required: true,

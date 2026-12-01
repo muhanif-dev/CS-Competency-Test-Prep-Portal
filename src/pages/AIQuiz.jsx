@@ -6,7 +6,7 @@ import PageHero from '../components/PageHero'
 import { getTopicByIds } from '../data/competencies'
 import { useAuth } from '../context/AuthContext'
 import { useQuiz } from '../context/QuizContext'
-import { generateQuiz, isAiConfigured } from '../services/aiService'
+import { generateQuiz } from '../services/aiService'
 
 export default function AIQuiz() {
   const navigate = useNavigate()
@@ -28,14 +28,6 @@ export default function AIQuiz() {
 
     if (!resolved) {
       setError('Please select a valid competency area and topic before generating a quiz.')
-      setLoading(false)
-      return
-    }
-
-    if (!isAiConfigured()) {
-      setError(
-        'AI is not configured. Add VITE_GEMINI_API_KEY to your .env file.',
-      )
       setLoading(false)
       return
     }

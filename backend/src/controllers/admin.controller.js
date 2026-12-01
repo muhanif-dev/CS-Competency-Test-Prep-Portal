@@ -15,6 +15,7 @@ import { recordLiveQuizScore } from './student.controller.js'
 import Student from '../models/Student.js'
 import QuizAttempt from '../models/QuizAttempt.js'
 import LiveQuizAttempt from '../models/LiveQuizAttempt.js'
+import TeacherQuizAttempt from '../models/TeacherQuizAttempt.js'
 
 /**
  * Admin Login
@@ -305,7 +306,10 @@ export async function deleteAdminStudent(req, res) {
     }
 
     // Delete associated quiz attempts so no orphaned score records remain
-    const deletedAttempts = await QuizAttempt.deleteMany({ studentId })
+    const [deletedAttempts, deletedTeacherAttempts] = await Promise.all([
+      QuizAttempt.deleteMany({ studentId }),
+      TeacherQuizAttempt.deleteMany({ studentId }),
+    ])
 
     // Preserve the live exam record for audit, but unlink it from the
     // now-deleted student so it can never be scored into the leaderboard again.
@@ -314,7 +318,7 @@ export async function deleteAdminStudent(req, res) {
     return res.json({
       message: `Student "${student.fullName}" has been permanently removed from the leaderboard and system.`,
       studentId,
-      deletedAttempts: deletedAttempts.deletedCount || 0,
+      deletedAttempts: (deletedAttempts.deletedCount || 0) + (deletedTeacherAttempts.deletedCount || 0),
     })
   } catch (error) {
     console.error('Error deleting student:', error)

@@ -66,7 +66,7 @@ const quizAttemptSchema = new mongoose.Schema(
 // Prevent duplicate live quiz attempt submissions
 quizAttemptSchema.index(
   { studentId: 1, liveAttemptId: 1 },
-  { unique: true, partialFilterExpression: { liveAttemptId: { $ne: null } } },
+  { unique: true, partialFilterExpression: { liveAttemptId: { $type: 'objectId' } } },
 )
 
 const QuizAttempt =

@@ -1,0 +1,229 @@
+﻿import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { test } from 'node:test'
+import bcrypt from 'bcryptjs'
+import mongoose from 'mongoose'
+
+const mongoUri = process.env.TEACHER_TEST_MONGODB_URI
+
+test('teacher requests, one-click approval, permissions, and scoring', async (t) => {
+  assert.match(mongoUri || '', /^mongodb:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?\/?$/, 'Set TEACHER_TEST_MONGODB_URI to a local MongoDB server.')
+  Object.assign(process.env, {
+    JWT_SECRET: 'test-student-signing-secret-only',
+    ADMIN_USERNAME: 'quiz-test-admin',
+    ADMIN_PASSWORD: 'quiz-test-admin-password',
+    ADMIN_JWT_SECRET: 'test-admin-signing-secret-only',
+    TEACHER_JWT_SECRET: 'test-teacher-signing-secret-at-least-32-characters',
+  })
+  await mongoose.connect(mongoUri, { dbName: 'teacher_test_' + randomUUID().replaceAll('-', '') })
+  t.after(async () => {
+    try {
+      await mongoose.connection.dropDatabase()
+    } finally {
+      await mongoose.disconnect()
+    }
+  })
+
+  const { default: app } = await import('../app.js')
+  const { default: Teacher } = await import('../models/Teacher.js')
+  const { default: TeacherQuizAttempt } = await import('../models/TeacherQuizAttempt.js')
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+
+  const httpFetch = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('Teacher approval should make no external requests.'))
+
+  async function request(path, { method = 'GET', body, token, expected = 200 } = {}) {
+    const response = await httpFetch('http://127.0.0.1:' + server.address().port + '/api' + path, {
+      method,
+      headers: {
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const data = await response.json()
+    assert.equal(response.status, expected, method + ' ' + path + ': ' + (data.error || ''))
+    return data
+  }
+
+  const password = 'teacher-test-password'
+  const studentEmail = 'student@example.invalid'
+  const registerStudent = (email) => request('/auth/register', {
+    method: 'POST', expected: 201,
+    body: { fullName: 'Test Student', email, university: 'Test University', password },
+  })
+  const { token: studentToken, student } = await registerStudent(studentEmail)
+  const { token: adminToken } = await request('/admin/login', {
+    method: 'POST', body: { username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD },
+  })
+  const teacherEmail = 'teacher1@example.invalid'
+  const otherEmail = 'teacher2@example.invalid'
+  const applicant = (email) => ({
+    fullName: 'Test Teacher',
+    university: 'Test University',
+    email,
+    departmentEmail: 'cs@example.invalid',
+    mobileNumber: '+92 300 1234567',
+    hodEmail: 'hod@example.invalid',
+    password,
+  })
+  const apply = (email, { token, expected = 202, details } = {}) => request('/teacher/access-requests', {
+    method: 'POST', body: { ...applicant(email), ...details }, token, expected,
+  })
+  const login = (email, expected = 200, submittedPassword = password) => request('/teacher/login', {
+    method: 'POST', body: { email, password: submittedPassword }, expected,
+  })
+  const review = (id, action = 'approve', expected = 200, token = adminToken) =>
+    request('/admin/teacher-access/' + id, { method: 'PATCH', body: { action }, token, expected })
+
+  await t.test('requires CS contact and password fields and blocks known student requests', async () => {
+    const missingDepartment = await apply(teacherEmail, { expected: 400, details: { departmentEmail: '' } })
+    assert.match(missingDepartment.error, /CS department email/)
+    await apply(teacherEmail, { expected: 400, details: { mobileNumber: 'invalid' } })
+    await apply(teacherEmail, { expected: 400, details: { hodEmail: 'invalid' } })
+    await apply(teacherEmail, { expected: 400, details: { password: '' } })
+    const pending = await apply(teacherEmail, { details: { status: 'active' } })
+    assert.deepEqual(await apply(studentEmail), pending)
+    assert.deepEqual(await apply('other-address@example.invalid', { token: studentToken }), pending)
+    await request('/admin/teacher-access', { expected: 401 })
+    const details = await request('/admin/teacher-access', { token: adminToken })
+    assert.equal(details.requests.length, 1)
+    const registration = details.requests[0]
+    assert.equal(registration.status, 'pending')
+    assert.equal(registration.email, teacherEmail)
+    assert.equal(registration.university, 'Test University')
+    assert.equal(registration.departmentEmail, 'cs@example.invalid')
+    assert.equal(registration.mobileNumber, '+923001234567')
+    assert.equal(registration.hodEmail, 'hod@example.invalid')
+    assert.equal(registration.canApprove, true)
+    assert.ok(registration.createdAt)
+    assert.equal('passwordHash' in registration, false)
+    assert.deepEqual(new Set(details.alerts.map((item) => item.reason)), new Set(['student-email', 'student-session']))
+    assert.ok(details.alerts.every((item) => item.studentId.fullName === 'Test Student'))
+    assert.deepEqual(await request('/admin/teacher-access/summary', { token: adminToken }), { pending: 1, blocked: 2 })
+    await login(teacherEmail, 401)
+    await review(registration._id, 'approve', 403, studentToken)
+    await request('/teacher/bank?subject=databases', { token: studentToken, expected: 401 })
+  })
+
+  let teacherToken, otherToken, teacherId
+  await t.test('admin approval enables immediate login with the original password', async () => {
+    const original = await Teacher.findOne({ email: teacherEmail }).select('+passwordHash').lean()
+    teacherId = String(original._id)
+    assert.notEqual(original.passwordHash, password)
+    assert.equal(await bcrypt.compare(password, original.passwordHash), true)
+    await apply(teacherEmail, { details: { password: 'changed-password-123', university: 'Untrusted University' } })
+    const unchanged = await Teacher.findById(teacherId).select('+passwordHash').lean()
+    assert.equal(unchanged.passwordHash, original.passwordHash)
+    assert.equal(unchanged.university, original.university)
+
+    await review(teacherId)
+    assert.equal((await Teacher.findById(teacherId)).status, 'active')
+    await login(teacherEmail, 401, 'changed-password-123')
+    teacherToken = (await login(teacherEmail)).token
+    assert.equal((await request('/teacher/me', { token: teacherToken })).teacher.email, teacherEmail)
+
+    await apply(otherEmail)
+    const other = await Teacher.findOne({ email: otherEmail })
+    await review(other.id)
+    otherToken = (await login(otherEmail)).token
+  })
+
+  await t.test('older pending requests can be completed with the updated form', async () => {
+    for (const status of ['pending', 'invited']) {
+      const email = status + '@example.invalid'
+      const older = await Teacher.create({ fullName: 'Existing Applicant', email, institution: 'Previous University', status })
+      const listing = await request('/admin/teacher-access', { token: adminToken })
+      const entry = listing.requests.find((item) => item._id === older.id)
+      assert.equal(entry.status, 'pending')
+      assert.equal(entry.university, 'Previous University')
+      assert.equal(entry.canApprove, false)
+      await review(older.id, 'approve', 409)
+      await apply(email, { details: { mobileNumber: '', hodEmail: '' } })
+      const completed = await Teacher.findOne({ email })
+      assert.equal(completed.id, older.id)
+      assert.equal(completed.status, 'pending')
+      assert.equal(completed.university, 'Test University')
+      await review(older.id)
+      await login(email)
+    }
+  })
+
+  await t.test('approval rechecks whether the applicant email now belongs to a student', async () => {
+    const email = 'late-student@example.invalid'
+    await apply(email)
+    const { id } = await Teacher.findOne({ email })
+    await registerStudent(email)
+    await review(id, 'approve', 409)
+    await login(email, 401)
+    const details = await request('/admin/teacher-access', { token: adminToken })
+    assert.ok(details.alerts.some((item) => item.reason === 'student-email' && item.email === email))
+  })
+
+  let quizId, joinCode
+  await t.test('teacher drafts, question bank, publication, and ownership boundaries', async () => {
+    const bank = await request('/teacher/bank?subject=databases&search=DBMS', { token: teacherToken })
+    const bankQuestion = bank.questions[0]
+    assert.ok(bankQuestion.correctAnswer)
+    const custom = {
+      competencyId: 'operating-systems', question: 'What is a process?',
+      options: ['A', 'B', 'C', 'D'].map((id) => ({ id, text: 'Choice ' + id })),
+      correctAnswer: 'B', explanation: 'This answer is server-only.',
+    }
+    const body = { title: 'Mixed subject quiz', questions: [bankQuestion, custom] }
+    const { quiz } = await request('/teacher/quizzes', { method: 'POST', body, token: teacherToken, expected: 201 })
+    assert.equal(quiz.status, 'draft')
+    assert.equal(quiz.joinCode, undefined)
+    quizId = quiz._id
+    const path = '/teacher/quizzes/' + quizId
+    await request(path, { token: otherToken, expected: 404 })
+    await request(path + '/publish', { method: 'POST', body, token: otherToken, expected: 404 })
+    const { quiz: published } = await request(path + '/publish', { method: 'POST', body, token: teacherToken })
+    joinCode = published.joinCode
+    assert.match(joinCode, /^[\w-]{16}$/)
+    await request(path, { method: 'PUT', body, token: teacherToken, expected: 409 })
+  })
+
+  await t.test('students receive no answer keys and get one immutable server score', async () => {
+    const path = '/teacher-quizzes/' + joinCode
+    await request(path, { expected: 401 })
+    const opened = await request(path, { token: studentToken })
+    assert.equal(opened.quiz.questions.length, 2)
+    assert.equal(opened.result, null)
+    assert.ok(opened.quiz.questions.every((item) => !('correctAnswer' in item) && !('explanation' in item)))
+    await request(path + '/submit', { method: 'POST', body: { answers: ['X', 'B'] }, token: studentToken, expected: 400 })
+    const submit = (answers) => request(path + '/submit', { method: 'POST', body: { answers }, token: studentToken })
+    const [first, retry] = await Promise.all([submit([null, 'B']), submit([null, 'B'])])
+    assert.deepEqual(first.result, retry.result)
+    assert.equal(first.result.correct, 1)
+    assert.equal(first.result.percentage, 50)
+    assert.deepEqual((await submit([null, 'A'])).result, first.result)
+    assert.equal(await TeacherQuizAttempt.countDocuments({ quizId }), 1)
+    assert.deepEqual((await request(path, { token: studentToken })).result, first.result)
+    const resultsPath = '/teacher/quizzes/' + quizId + '/results'
+    await request(resultsPath, { token: otherToken, expected: 404 })
+    const results = await request(resultsPath, { token: teacherToken })
+    assert.equal(results.results[0].studentName, 'Test Student')
+    assert.equal(results.results[0].correct, 1)
+  })
+
+  await t.test('rejection and revocation block access, with rate limits on repeated applications', async () => {
+    await review(teacherId, 'revoke')
+    await request('/teacher/me', { token: teacherToken, expected: 403 })
+    await login(teacherEmail, 401)
+    const email = 'repeated@example.invalid'
+    for (let attempt = 0; attempt < 4; attempt += 1) await apply(email)
+    await apply(email, { expected: 429 })
+    assert.equal(await Teacher.countDocuments({ email }), 1)
+    const { id } = await Teacher.findOne({ email })
+    await review(id, 'reject')
+    assert.equal((await Teacher.findById(id).select('+passwordHash')).passwordHash, undefined)
+    await login(email, 401)
+    const deleted = await request('/admin/students/' + student._id, { method: 'DELETE', token: adminToken })
+    assert.equal(deleted.deletedAttempts, 1)
+    assert.equal(await TeacherQuizAttempt.countDocuments({ quizId }), 0)
+  })
+})

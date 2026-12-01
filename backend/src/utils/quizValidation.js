@@ -31,7 +31,7 @@ export function validateQuizPayload(data, expectedCount) {
       return { valid: false, error: `${prefix}: invalid question object.` }
     }
 
-    if (!q.question || !String(q.question).trim()) {
+    if (typeof q.question !== 'string' || !q.question.trim()) {
       return { valid: false, error: `${prefix}: missing question text.` }
     }
 
@@ -47,7 +47,7 @@ export function validateQuizPayload(data, expectedCount) {
 
     const optionIds = new Set()
     for (const opt of q.options) {
-      if (!opt || !opt.id || !String(opt.text).trim()) {
+      if (!opt || !opt.id || typeof opt.text !== 'string' || !opt.text.trim()) {
         return { valid: false, error: `${prefix}: empty or invalid option.` }
       }
       if (!OPTION_IDS.includes(opt.id)) {
@@ -68,7 +68,7 @@ export function validateQuizPayload(data, expectedCount) {
       return { valid: false, error: `${prefix}: correctAnswer does not match an option.` }
     }
 
-    if (!q.explanation || !String(q.explanation).trim()) {
+    if (typeof q.explanation !== 'string' || !q.explanation.trim()) {
       return { valid: false, error: `${prefix}: missing explanation.` }
     }
   }

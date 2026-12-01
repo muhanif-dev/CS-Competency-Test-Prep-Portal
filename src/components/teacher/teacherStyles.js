@@ -1,0 +1,7 @@
+export const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-ulm-dark focus:border-ulm-purple focus:outline-none focus:ring-2 focus:ring-ulm-purple/20'
+export const labelClass = 'block space-y-1.5 text-sm font-semibold text-ulm-dark'
+export const panelClass = 'rounded-2xl border border-ulm-lavender bg-white p-5 shadow-xs sm:p-6'
+export const buttonClass = 'inline-flex items-center justify-center rounded-lg bg-ulm-purple px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-ulm-purple-dark disabled:cursor-not-allowed disabled:opacity-50'
+export const secondaryButtonClass = 'inline-flex items-center justify-center rounded-lg border border-ulm-purple/25 bg-white px-4 py-2.5 text-sm font-semibold text-ulm-purple transition hover:bg-ulm-lavender/50 disabled:cursor-not-allowed disabled:opacity-50'
+export const errorClass = 'rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800'
+export const successClass = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800'

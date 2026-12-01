@@ -5,7 +5,6 @@ import PageHero from '../components/PageHero'
 import { competencies, getCompetencyById, getTopicByIds } from '../data/competencies'
 import { useAuth } from '../context/AuthContext'
 import { useQuiz } from '../context/QuizContext'
-import { isAiConfigured } from '../services/aiService'
 
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Mixed']
 const COUNTS = [10, 20]
@@ -21,8 +20,11 @@ export default function QuizSetup() {
   const competencyFromUrl = searchParams.get('competency')
 
   useEffect(() => {
-    if (settings.quizMode !== 'ai') {
-      setSettings({ quizMode: 'ai' })
+    if (settings.quizMode !== 'ai' || !COUNTS.includes(settings.questionCount)) {
+      setSettings({
+        quizMode: 'ai',
+        questionCount: COUNTS.includes(settings.questionCount) ? settings.questionCount : COUNTS[0],
+      })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, [])
@@ -61,13 +63,6 @@ export default function QuizSetup() {
 
     if (!getTopicByIds(settings.competencyId, settings.topicId)) {
       setError('Invalid topic selected. Choose a topic from the list.')
-      return
-    }
-
-    if (!isAiConfigured()) {
-      setError(
-        'Quiz generation is currently unavailable. Please try again later.',
-      )
       return
     }
 

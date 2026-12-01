@@ -1,5 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import Layout from './components/layout/Layout'
+import LoadingSpinner from './components/LoadingSpinner'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider } from './context/AuthContext'
 import { QuizProvider } from './context/QuizContext'
@@ -19,6 +21,11 @@ import Result from './pages/Result'
 import StudentDashboard from './pages/StudentDashboard'
 import StudentLogin from './pages/StudentLogin'
 import StudentRegister from './pages/StudentRegister'
+
+const TeacherAccess = lazy(() => import('./pages/TeacherAccess'))
+const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard'))
+const TeacherLogin = lazy(() => import('./pages/TeacherLogin'))
+const TeacherQuizJoin = lazy(() => import('./pages/TeacherQuizJoin'))
 
 export default function App() {
   return (
@@ -52,6 +59,15 @@ export default function App() {
               {/* Auth pages */}
               <Route path="login" element={<StudentLogin />} />
               <Route path="register" element={<StudentRegister />} />
+
+              <Route element={<Suspense fallback={<div className="py-12"><LoadingSpinner label="Loading…" /></div>}><Outlet /></Suspense>}>
+                <Route path="teacher" element={<Navigate to="/teacher/login" replace />} />
+                <Route path="teacher/request" element={<TeacherAccess />} />
+                <Route path="teacher/login" element={<TeacherLogin />} />
+                <Route path="teacher/dashboard" element={<TeacherDashboard />} />
+                <Route path="teacher-quiz" element={<TeacherQuizJoin />} />
+                <Route path="teacher-quiz/:code" element={<ProtectedRoute><TeacherQuizJoin /></ProtectedRoute>} />
+              </Route>
 
               {/* Protected student pages */}
               <Route

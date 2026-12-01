@@ -8,7 +8,9 @@
         "start": "node server.js",
         "seed": "node src/seed/seed.js",
         "repair:question-prompts": "node src/seed/repairQuestionPrompts.js",
-        "test:question-prompts": "node --test src/seed/questionMarkdown.test.js"
+        "test": "node --test src/seed/questionMarkdown.test.js",
+        "test:question-prompts": "node --test src/seed/questionMarkdown.test.js",
+        "test:teachers": "node --test src/routes/teacher.routes.test.js"
     },
     "dependencies": {
         "bcryptjs": "^3.0.3",

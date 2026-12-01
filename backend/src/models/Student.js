@@ -30,6 +30,7 @@ const studentSchema = new mongoose.Schema(
     passwordHash: {
       type: String,
       required: true,
+      select: false,
     },
 
     role: {

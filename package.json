@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "test": "node --test src/utils/quizValidation.test.js src/utils/adminLeaderboard.test.js",
     "test:validation": "node src/utils/quizValidation.test.js"
   },
   "dependencies": {

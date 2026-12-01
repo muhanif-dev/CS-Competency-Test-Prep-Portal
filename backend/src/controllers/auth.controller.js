@@ -39,6 +39,10 @@ export async function register(req, res) {
       })
     }
 
+    if (!JWT_SECRET) {
+      return res.status(503).json({ error: 'Student registration is temporarily unavailable.' })
+    }
+
     // Check for duplicate email
     const existing = await Student.findOne({ email: email.toLowerCase().trim() })
     if (existing) {
@@ -108,7 +112,7 @@ export async function login(req, res) {
       })
     }
 
-    const student = await Student.findOne({ email: email.toLowerCase().trim() })
+    const student = await Student.findOne({ email: email.toLowerCase().trim() }).select('+passwordHash')
     if (!student) {
       return res.status(401).json({
         error: 'Invalid email or password.',

@@ -1,4 +1,4 @@
-import { parseQuizJson, validateQuizPayload } from './quizValidation.js'
+import { parseQuizJson, validateQuizPayload } from '../../backend/src/utils/quizValidation.js'
 
 function sampleQuestion(n) {
   return {
@@ -39,6 +39,10 @@ const dup = {
   questions: [sampleQuestion(1), { ...sampleQuestion(2), question: 'Sample question 1?' }],
 }
 assert('duplicate questions fail', validateQuizPayload(dup, 2).valid === false)
+
+const missingOptionText = sampleQuestion(3)
+delete missingOptionText.options[0].text
+assert('missing option text fails', validateQuizPayload({ questions: [missingOptionText] }, 1).valid === false)
 
 const parsed = parseQuizJson('```json\n' + JSON.stringify(validPayload) + '\n```')
 assert('parse fenced json', parsed.ok === true)
