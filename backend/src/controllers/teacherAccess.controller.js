@@ -12,12 +12,19 @@ const ONE_DAY = 24 * 60 * 60 * 1000
 const PENDING_STATUSES = ['pending', 'invited']
 const ACCESS_STATUSES = ['pending', 'active', 'rejected', 'revoked']
 const REQUEST_DETAILS = 'fullName email university departmentEmail mobileNumber hodEmail'
+const PAGE_SIZE = 25
+const ALERT_PAGE_SIZE = 30
 const INACTIVE_LOGIN_HASH = '$2b$12$pzpHLWHz8krH.k56XH.5n.7262actk3KxfAI8aRJjrsXz7SgMMazi'
 const ACCEPTED = { message: 'Your request was received. You can sign in after admin approval.' }
 const CHANGED = { error: 'This request has already changed. Refresh and try again.' }
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+function readPage(value) {
+  const page = Number(value)
+  return Number.isSafeInteger(page) ? Math.max(1, Math.min(10000, page)) : 1
 }
 
 function normalizeEmail(value) {
@@ -116,24 +123,29 @@ export async function getTeacherAccessRequests(req, res) {
   const { status = 'pending' } = req.query
   if (!ACCESS_STATUSES.includes(status)) return res.status(400).json({ error: 'Choose a valid request status.' })
 
-  const requestedPage = Number(req.query.page)
-  const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(10000, requestedPage)) : 1
-  const pageSize = 25
+  const page = readPage(req.query.page)
   const filter = { status: status === 'pending' ? { $in: PENDING_STATUSES } : status }
-  const [records, total, alerts] = await Promise.all([
-    Teacher.find(filter).select(REQUEST_DETAILS + ' institution status createdAt +passwordHash')
-      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
+  const [records, total, alertCount] = await Promise.all([
+    Teacher.find(filter).select(REQUEST_DETAILS + ' institution status createdAt activatedAt reviewedAt +passwordHash')
+      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
     Teacher.countDocuments(filter),
-    TeacherAccessAlert.find().select('email studentId reason createdAt').sort({ createdAt: -1 }).limit(30)
-      .populate('studentId', 'fullName email').lean(),
+    TeacherAccessAlert.countDocuments(),
   ])
+  const alertsTotalPages = Math.max(1, Math.ceil(alertCount / ALERT_PAGE_SIZE))
+  const alertsPage = Math.min(readPage(req.query.alertsPage), alertsTotalPages)
+  const alerts = await TeacherAccessAlert.find().select('email studentId reason createdAt')
+    .sort({ createdAt: -1, _id: -1 }).skip((alertsPage - 1) * ALERT_PAGE_SIZE).limit(ALERT_PAGE_SIZE)
+    .populate('studentId', 'fullName email').lean()
   const requests = records.map(({ passwordHash, institution, ...record }) => ({
     ...record,
     university: record.university || institution,
     status: PENDING_STATUSES.includes(record.status) ? 'pending' : record.status,
     canApprove: record.status === 'pending' && hasRegistrationDetails({ ...record, passwordHash }),
   }))
-  return res.json({ requests, page, totalPages: Math.max(1, Math.ceil(total / pageSize)), alerts })
+  return res.json({
+    requests, page, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    alerts, alertsPage, alertsTotalPages,
+  })
 }
 
 async function approveTeacher(id, admin, res) {
@@ -175,7 +187,16 @@ export async function updateTeacherAccess(req, res) {
     $unset: { passwordHash: 1 },
   })
   if (!result.matchedCount) return res.status(409).json(CHANGED)
-  return res.json({ message: rejecting ? 'Request rejected.' : 'Teacher access revoked.' })
+  return res.json({ message: rejecting ? 'Request rejected.' : 'Teacher removed. Their access has ended.' })
+}
+
+export async function removeBlockedTeacherRequest(req, res) {
+  const { id } = req.params
+  if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ error: 'Invalid blocked request.' })
+
+  const { deletedCount } = await TeacherAccessAlert.deleteOne({ _id: id })
+  if (!deletedCount) return res.status(404).json({ error: 'Blocked request not found.' })
+  return res.json({ message: 'Blocked request removed.' })
 }
 
 export async function loginTeacher(req, res) {

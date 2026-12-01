@@ -3,6 +3,7 @@ import {
   getTeacherAccessRequests,
   getTeacherAccessSummary,
   loginTeacher,
+  removeBlockedTeacherRequest,
   requestTeacherAccess,
   updateTeacherAccess,
 } from '../controllers/teacherAccess.controller.js'
@@ -51,6 +52,7 @@ teacherRouter.get('/quizzes/:id/results', handle(listTeacherQuizResults))
 adminTeacherRouter.use(requireAdmin)
 adminTeacherRouter.get('/summary', handle(getTeacherAccessSummary))
 adminTeacherRouter.get('/', handle(getTeacherAccessRequests))
+adminTeacherRouter.delete('/blocked-requests/:id', handle(removeBlockedTeacherRequest))
 adminTeacherRouter.patch('/:id', handle(updateTeacherAccess))
 
 studentTeacherQuizRouter.use(requireStudent)

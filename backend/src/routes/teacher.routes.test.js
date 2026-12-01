@@ -27,6 +27,7 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
 
   const { default: app } = await import('../app.js')
   const { default: Teacher } = await import('../models/Teacher.js')
+  const { default: TeacherAccessAlert } = await import('../models/TeacherAccessAlert.js')
   const { default: TeacherQuizAttempt } = await import('../models/TeacherQuizAttempt.js')
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -109,6 +110,43 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     await request('/teacher/bank?subject=databases', { token: studentToken, expected: 401 })
   })
 
+  await t.test('only admins can remove blocked requests and older alerts stay reachable', async () => {
+    await TeacherAccessAlert.insertMany(Array.from({ length: 29 }, (_, index) => ({
+      email: `older-${index}@example.invalid`,
+      studentId: student._id,
+      reason: 'student-email',
+      createdAt: new Date(Date.UTC(2020, 0, index + 1)),
+    })))
+    const list = '/admin/teacher-access?alertsPage=2'
+    const olderPage = await request(list, { token: adminToken })
+    assert.equal(olderPage.alertsPage, 2)
+    assert.equal(olderPage.alertsTotalPages, 2)
+    assert.deepEqual(olderPage.alerts.map((item) => item.email), ['older-0@example.invalid'])
+
+    const remove = (id, token, expected) => request('/admin/teacher-access/blocked-requests/' + id, {
+      method: 'DELETE', token, expected,
+    })
+    const olderId = olderPage.alerts[0]._id
+    await remove(olderId, undefined, 401)
+    await remove(olderId, studentToken, 403)
+    await remove('invalid', adminToken, 400)
+    await remove(olderId, adminToken, 200)
+    const remaining = await request(list, { token: adminToken })
+    assert.equal(remaining.alertsPage, 1)
+    assert.equal(remaining.alertsTotalPages, 1)
+    assert.equal(remaining.alerts.length, 30)
+    assert.ok(remaining.alerts.every((item) => item._id !== olderId))
+    await remove(olderId, adminToken, 404)
+
+    const recent = remaining.alerts.find((item) => item.email === studentEmail)
+    await remove(recent._id, adminToken, 200)
+    assert.deepEqual(await request('/admin/teacher-access/summary', { token: adminToken }), { pending: 1, blocked: 1 })
+    assert.equal((await request('/auth/me', { token: studentToken })).student.email, studentEmail)
+    await apply(studentEmail)
+    assert.equal(await Teacher.countDocuments({ email: studentEmail }), 0)
+    assert.deepEqual(await request('/admin/teacher-access/summary', { token: adminToken }), { pending: 1, blocked: 2 })
+  })
+
   let teacherToken, otherToken, teacherId
   await t.test('admin approval enables immediate login with the original password', async () => {
     const original = await Teacher.findOne({ email: teacherEmail }).select('+passwordHash').lean()
@@ -122,6 +160,12 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
 
     await review(teacherId)
     assert.equal((await Teacher.findById(teacherId)).status, 'active')
+    const approved = await request('/admin/teacher-access?status=active', { token: adminToken })
+    const entry = approved.requests.find((item) => item._id === teacherId)
+    assert.equal(entry.email, teacherEmail)
+    assert.equal(entry.departmentEmail, 'cs@example.invalid')
+    assert.ok(entry.activatedAt)
+    assert.equal('passwordHash' in entry, false)
     await login(teacherEmail, 401, 'changed-password-123')
     teacherToken = (await login(teacherEmail)).token
     assert.equal((await request('/teacher/me', { token: teacherToken })).teacher.email, teacherEmail)
@@ -213,7 +257,14 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
   await t.test('rejection and revocation block access, with rate limits on repeated applications', async () => {
     await review(teacherId, 'revoke')
     await request('/teacher/me', { token: teacherToken, expected: 403 })
+    await request('/teacher/quizzes', { token: teacherToken, expected: 403 })
     await login(teacherEmail, 401)
+    const approved = await request('/admin/teacher-access?status=active', { token: adminToken })
+    assert.ok(approved.requests.every((item) => item._id !== teacherId))
+    const removed = await request('/admin/teacher-access?status=revoked', { token: adminToken })
+    const entry = removed.requests.find((item) => item._id === teacherId)
+    assert.equal(entry.email, teacherEmail)
+    assert.ok(entry.reviewedAt)
     const email = 'repeated@example.invalid'
     for (let attempt = 0; attempt < 4; attempt += 1) await apply(email)
     await apply(email, { expected: 429 })
