@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import PageHero from '../components/PageHero'
+import PasswordInput from '../components/PasswordInput'
 import { buttonClass, errorClass, inputClass, labelClass, panelClass } from '../components/teacher/teacherStyles'
 import { getTeacherToken, setTeacherToken, teacherRequest } from '../services/teacherService'
 
@@ -36,10 +37,10 @@ export default function TeacherLogin() {
             Your university email
             <input name="email" type="email" autoComplete="username" maxLength={254} required className={inputClass} />
           </label>
-          <label className={labelClass}>
-            Password
-            <input name="password" type="password" autoComplete="current-password" required className={inputClass} />
-          </label>
+          <div className={labelClass}>
+            <label htmlFor="teacher-login-password" className="block">Password</label>
+            <PasswordInput id="teacher-login-password" name="password" autoComplete="current-password" required className={inputClass} />
+          </div>
           {error && <p role="alert" className={errorClass}>{error}</p>}
           <button type="submit" disabled={pending} className={`${buttonClass} w-full`}>
             {pending ? 'Signing in…' : 'Sign in'}

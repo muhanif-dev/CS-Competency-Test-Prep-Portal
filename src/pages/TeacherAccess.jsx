@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import PageHero from '../components/PageHero'
+import PasswordInput from '../components/PasswordInput'
 import { buttonClass, errorClass, inputClass, labelClass, panelClass, successClass } from '../components/teacher/teacherStyles'
 import { requestTeacherAccess } from '../services/teacherService'
 
@@ -57,11 +58,12 @@ export default function TeacherAccess() {
                 CS Head of Department email (optional)
                 <input name="hodEmail" type="email" maxLength={254} className={inputClass} />
               </label>
-              <label className={`${labelClass} sm:col-span-2`}>
-                Password
-                <input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required className={inputClass} />
-                <span className="block text-xs font-normal text-gray-600">Use at least 8 characters. Sign in with this password after approval.</span>
-              </label>
+              <div className={`${labelClass} sm:col-span-2`}>
+                <label htmlFor="teacher-request-password" className="block">Password</label>
+                <PasswordInput id="teacher-request-password" name="password" autoComplete="new-password" minLength={8} maxLength={72}
+                  required className={inputClass} aria-describedby="teacher-request-password-hint" />
+                <span id="teacher-request-password-hint" className="block text-xs font-normal text-gray-600">Use at least 8 characters. Sign in with this password after approval.</span>
+              </div>
             </div>
             {error && <p role="alert" className={errorClass}>{error}</p>}
             <button type="submit" disabled={pending} className={`${buttonClass} w-full`}>

@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from 'react'
 import AdminStudentsPanel from '../components/admin/AdminStudentsPanel'
 import AdminTeacherPanel from '../components/admin/AdminTeacherPanel'
 import PageHero from '../components/PageHero'
+import PasswordInput from '../components/PasswordInput'
 import { adminTeacherRequest } from '../services/teacherService'
 import { getTopCompletedAttempts } from '../utils/adminLeaderboard'
 import {
@@ -450,18 +451,19 @@ export default function AdminLiveQuiz() {
                   Password
                 </label>
                 <div className="relative">
-                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
-                    <Lock className="h-4 w-4" />
-                  </div>
-                  <input
+                  <PasswordInput
                     id="adminPassword"
-                    type="password"
+                    name="password"
+                    autoComplete="current-password"
                     required
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-gray-300 py-2.5 pl-10 pr-3 text-sm text-ulm-dark focus:border-ulm-purple focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 transition"
+                    className="w-full rounded-xl border border-gray-300 py-2.5 pl-10 text-sm text-ulm-dark focus:border-ulm-purple focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 transition"
                   />
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                  </div>
                 </div>
               </div>
 
