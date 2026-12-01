@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  Award,
   BarChart3,
   RefreshCw,
   Users,
@@ -281,31 +280,6 @@ export default function Leaderboard() {
                 </button>
               </div>
             )}
-          </div>
-        )}
-
-        {/* Not-logged-in CTA */}
-        {!student && (
-          <div className="mt-8 rounded-2xl border border-ulm-lavender bg-ulm-lavender/30 p-6 text-center">
-            <Award className="mx-auto mb-3 h-8 w-8 text-ulm-purple" />
-            <h3 className="font-bold text-ulm-dark">Want to appear on the leaderboard?</h3>
-            <p className="mt-1 text-sm text-gray-600">
-              Create a free account and start competing today.
-            </p>
-            <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <a
-                href="/register"
-                className="inline-flex items-center gap-2 rounded-xl bg-ulm-purple px-5 py-2.5 text-sm font-semibold text-white hover:bg-ulm-purple-dark transition"
-              >
-                Create Account
-              </a>
-              <a
-                href="/login"
-                className="inline-flex items-center gap-2 rounded-xl border border-ulm-purple/40 px-5 py-2.5 text-sm font-semibold text-ulm-purple hover:bg-ulm-lavender transition"
-              >
-                Log In
-              </a>
-            </div>
           </div>
         )}
       </section>
