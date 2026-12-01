@@ -17,6 +17,7 @@ const schema = new mongoose.Schema({
   teacherId: { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher', required: true, index: true },
   title: { type: String, required: true },
   description: String,
+  questionCount: Number,
   questions: [questionSchema],
   status: { type: String, enum: ['draft', 'published'], default: 'draft' },
   joinCode: { type: String, unique: true, sparse: true },

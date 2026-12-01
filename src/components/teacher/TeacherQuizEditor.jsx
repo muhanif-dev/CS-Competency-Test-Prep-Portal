@@ -6,7 +6,7 @@ import PageControls from './PageControls'
 import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryButtonClass } from './teacherStyles'
 
 const OPTION_IDS = ['A', 'B', 'C', 'D']
-const MAX_QUESTIONS = 100
+const QUESTION_COUNTS = [20, 30, 50, 100]
 
 function TeacherBank({ onAdd, selected, atLimit }) {
   const [subject, setSubject] = useState(competencies[0].id)
@@ -189,6 +189,7 @@ function QuestionFields({ question, onChange }) {
 export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
   const [title, setTitle] = useState(quiz?.title || '')
   const [description, setDescription] = useState(quiz?.description || '')
+  const [questionCount, setQuestionCount] = useState(quiz ? quiz.questionCount : QUESTION_COUNTS[0])
   const [questions, setQuestions] = useState(() => (quiz?.questions || []).map((question, index) => ({
     ...question, explanation: question.explanation || '', localId: index,
   })))
@@ -196,11 +197,14 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
   const [expanded, setExpanded] = useState(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const limit = questionCount ?? QUESTION_COUNTS.at(-1)
+  const atLimit = questions.length >= limit
+  const remaining = questionCount ? questionCount - questions.length : 0
 
   function addQuestion(question) {
-    if (questions.length >= MAX_QUESTIONS) return
+    if (atLimit) return
     const localId = nextId.current++
-    setQuestions((items) => [...items, { ...question, explanation: question.explanation || '', localId }])
+    setQuestions((items) => items.length >= limit ? items : [...items, { ...question, explanation: question.explanation || '', localId }])
     if (!question.question) setExpanded(localId)
   }
 
@@ -216,7 +220,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
     const publishing = event.nativeEvent.submitter?.value === 'publish'
     if (publishing && !window.confirm('Publish this quiz? Its questions will be locked once students can join.')) return
     const draft = {
-      title, description,
+      title, description, questionCount,
       questions: questions.map(({ competencyId, question, options, correctAnswer, explanation }) => ({
         competencyId, question, options, correctAnswer, explanation,
       })),
@@ -243,24 +247,32 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
         <button type="button" disabled={pending} onClick={onBack} className={secondaryButtonClass}>Back to quizzes</button>
       </div>
       <fieldset disabled={pending} className="space-y-5">
-        <div className={`${panelClass} space-y-4`}>
+        <div className={`${panelClass} grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]`}>
           <label className={labelClass}>
             Quiz title
             <input value={title} onChange={(e) => setTitle(e.target.value)} minLength={2} maxLength={120} required className={inputClass} />
           </label>
           <label className={labelClass}>
+            Total questions
+            <select className={inputClass} value={questionCount ?? ''} onChange={(event) => setQuestionCount(Number(event.target.value))}>
+              {questionCount == null && <option value="" disabled>Select a total</option>}
+              {QUESTION_COUNTS.map((count) => <option key={count} value={count} disabled={count < questions.length}>{count}</option>)}
+            </select>
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>
             Description (optional)
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={600} className={inputClass} />
           </label>
         </div>
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-          <TeacherBank onAdd={addQuestion} selected={questions} atLimit={questions.length >= MAX_QUESTIONS} />
+          <TeacherBank onAdd={addQuestion} selected={questions} atLimit={atLimit} />
           <section className={`${panelClass} min-w-0 space-y-4`} aria-label="Selected questions">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-ulm-dark">Questions <span className="text-sm font-medium text-gray-600">{questions.length}/{MAX_QUESTIONS}</span></h2>
-              <button type="button" className={secondaryButtonClass} disabled={questions.length >= MAX_QUESTIONS} onClick={addCustomQuestion}>Add custom question</button>
+              <h2 className="text-lg font-bold text-ulm-dark">Questions <span className="text-sm font-medium text-gray-600">{questions.length}/{limit}</span></h2>
+              <button type="button" className={secondaryButtonClass} disabled={atLimit} onClick={addCustomQuestion}>Add custom question</button>
             </div>
             {questions.length === 0 && <p className="text-sm text-gray-600">Add a bank question or write your own.</p>}
+            {remaining > 0 && <p className="text-sm text-gray-600">Add {remaining} more {remaining === 1 ? 'question' : 'questions'} to publish.</p>}
             <ol className="space-y-2">
               {questions.map((question, index) => {
                 const isExpanded = expanded === question.localId
@@ -300,7 +312,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
         {error && <p role="alert" className={errorClass}>{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="submit" value="save" className={quiz ? secondaryButtonClass : buttonClass}>{pending ? 'Saving…' : 'Save draft'}</button>
-          {quiz && <button type="submit" value="publish" className={buttonClass} disabled={questions.length === 0}>Publish quiz</button>}
+          {quiz && <button type="submit" value="publish" className={buttonClass} disabled={questions.length === 0 || remaining !== 0}>Publish quiz</button>}
         </div>
       </fieldset>
     </form>

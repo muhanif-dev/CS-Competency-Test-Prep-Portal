@@ -6,7 +6,8 @@ import TeacherQuizAttempt from '../models/TeacherQuizAttempt.js'
 import { SUBJECT_MAP } from '../utils/questionPool.js'
 
 const ANSWER_IDS = ['A', 'B', 'C', 'D']
-const MAX_QUESTIONS = 100
+const QUESTION_COUNTS = [20, 30, 50, 100]
+const CHOOSE_TOTAL = 'Choose 20, 30, 50, or 100 total questions.'
 const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
 
 function readPage(value) {
@@ -21,12 +22,18 @@ function text(value) {
 function readQuiz(data, publishing) {
   const title = text(data?.title)
   const description = text(data?.description)
+  const questionCount = data?.questionCount
   const items = data?.questions
   if (title.length < 2 || title.length > 120 || description.length > 600) {
     return { error: 'Use a quiz title of 2–120 characters and a description of up to 600 characters.' }
   }
-  if (!Array.isArray(items) || items.length > MAX_QUESTIONS || (publishing && items.length === 0)) {
-    return { error: publishing ? 'Publish a quiz with 1–100 questions.' : 'A draft can contain up to 100 questions.' }
+  if (questionCount !== undefined && !QUESTION_COUNTS.includes(questionCount)) {
+    return { error: CHOOSE_TOTAL }
+  }
+  const limit = questionCount ?? QUESTION_COUNTS.at(-1)
+  if (!Array.isArray(items) || items.length > limit || (publishing && items.length < (questionCount ?? 1))) {
+    const publishError = questionCount ? `Publish a quiz with exactly ${questionCount} questions.` : 'Publish a quiz with 1–100 questions.'
+    return { error: publishing ? publishError : `A draft can contain up to ${limit} questions.` }
   }
 
   const questions = []
@@ -46,7 +53,7 @@ function readQuiz(data, publishing) {
     }
     questions.push({ competencyId, question, options, correctAnswer, explanation })
   }
-  return { quiz: { title, description, questions } }
+  return { quiz: { title, description, questions, ...(questionCount === undefined ? {} : { questionCount }) } }
 }
 
 function teacherQuizFilter(req) {
@@ -126,9 +133,13 @@ async function writeTeacherQuiz(req, res, publishing) {
       publishedAt: new Date(),
     })
   }
-  const quiz = await TeacherQuiz.findOneAndUpdate({ ...filter, status: 'draft' }, { $set: update }, { new: true }).lean()
+  const draftFilter = { ...filter, status: 'draft' }
+  if (update.questionCount === undefined) draftFilter.questionCount = { $exists: false }
+  const quiz = await TeacherQuiz.findOneAndUpdate(draftFilter, { $set: update }, { new: true }).lean()
   if (quiz) return res.json({ quiz })
-  if (!await TeacherQuiz.exists(filter)) return notFound(res)
+  const existing = await TeacherQuiz.findOne(filter).select('status').lean()
+  if (!existing) return notFound(res)
+  if (existing.status === 'draft') return res.status(400).json({ error: CHOOSE_TOTAL })
   return res.status(409).json({ error: 'Published quizzes are locked. Refresh to see the latest version.' })
 }
 

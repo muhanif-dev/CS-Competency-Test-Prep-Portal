@@ -231,6 +231,41 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     await request(path, { method: 'PUT', body, token: teacherToken, expected: 409 })
   })
 
+  await t.test('drafts keep their selected question total and publish with exactly that many questions', async () => {
+    const bank = await request('/teacher/bank?subject=databases', { token: teacherToken })
+    const bankQuestion = bank.questions[0]
+    const body = { title: 'Quiz with a selected total', questions: [bankQuestion] }
+    const create = (questionCount, expected) => request('/teacher/quizzes', {
+      method: 'POST', body: { ...body, questionCount }, token: teacherToken, expected,
+    })
+
+    await create(25, 400)
+    const { quiz } = await create(30, 201)
+    const path = '/teacher/quizzes/' + quiz._id
+    assert.equal((await request(path, { token: teacherToken })).quiz.questionCount, 30)
+    const publish = (draft, expected) => request(path + '/publish', {
+      method: 'POST', body: draft, token: teacherToken, expected,
+    })
+    await publish({ ...body, questionCount: 30 }, 400)
+    await publish(body, 400)
+
+    const questions = Array.from({ length: 100 }, (_, index) => ({
+      ...bankQuestion, question: `${index + 1}. ${bankQuestion.question}`,
+    }))
+    const save = (draft, expected) => request(path, {
+      method: 'PUT', body: draft, token: teacherToken, expected,
+    })
+    await save({ ...body, questionCount: 20, questions: questions.slice(0, 21) }, 400)
+    const { quiz: revised } = await save({ ...body, questionCount: 50, questions: questions.slice(0, 35) }, 200)
+    assert.equal(revised.questionCount, 50)
+    assert.equal(revised.questions.length, 35)
+
+    const { quiz: published } = await publish({ ...body, questionCount: 100, questions }, 200)
+    assert.equal(published.questionCount, 100)
+    const opened = await request('/teacher-quizzes/' + published.joinCode, { token: studentToken })
+    assert.equal(opened.quiz.questions.length, 100)
+  })
+
   await t.test('students receive no answer keys and get one immutable server score', async () => {
     const path = '/teacher-quizzes/' + joinCode
     await request(path, { expected: 401 })
