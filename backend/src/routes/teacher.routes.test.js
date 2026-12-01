@@ -266,11 +266,37 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     assert.equal(opened.quiz.questions.length, 100)
   })
 
+  await t.test('teachers can enable, change, or turn off a per-question timer', async () => {
+    const bank = await request('/teacher/bank?subject=databases', { token: teacherToken })
+    const body = { title: 'Quiz timer settings', questions: [bank.questions[0]] }
+    const create = (secondsPerQuestion, expected) => request('/teacher/quizzes', {
+      method: 'POST', body: { ...body, secondsPerQuestion }, token: teacherToken, expected,
+    })
+
+    await create(45, 400)
+    await create('30', 400)
+    const { quiz } = await create(30, 201)
+    const path = '/teacher/quizzes/' + quiz._id
+    assert.equal((await request(path, { token: teacherToken })).quiz.secondsPerQuestion, 30)
+
+    for (const secondsPerQuestion of [60, 90, 120, null, 40]) {
+      const { quiz: saved } = await request(path, {
+        method: 'PUT', body: { ...body, secondsPerQuestion }, token: teacherToken,
+      })
+      assert.equal(saved.secondsPerQuestion, secondsPerQuestion)
+    }
+
+    const { quiz: published } = await request(path + '/publish', { method: 'POST', body, token: teacherToken })
+    const opened = await request('/teacher-quizzes/' + published.joinCode, { token: studentToken })
+    assert.equal(opened.quiz.secondsPerQuestion, 40)
+  })
+
   await t.test('students receive no answer keys and get one immutable server score', async () => {
     const path = '/teacher-quizzes/' + joinCode
     await request(path, { expected: 401 })
     const opened = await request(path, { token: studentToken })
     assert.equal(opened.quiz.questions.length, 2)
+    assert.equal(opened.quiz.secondsPerQuestion, null)
     assert.equal(opened.result, null)
     assert.ok(opened.quiz.questions.every((item) => !('correctAnswer' in item) && !('explanation' in item)))
     await request(path + '/submit', { method: 'POST', body: { answers: ['X', 'B'] }, token: studentToken, expected: 400 })

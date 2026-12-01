@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { Clock } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import LoadingSpinner from '../components/LoadingSpinner'
 import PageHero from '../components/PageHero'
 import QuizOption from '../components/QuizOption'
 import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryButtonClass } from '../components/teacher/teacherStyles'
+import { useAuth } from '../context/AuthContext'
 import { getCompetencyById } from '../data/competencies'
 import { studentTeacherQuizRequest } from '../services/teacherService'
 
@@ -38,15 +40,66 @@ function EnterCode() {
   )
 }
 
+function readTimedProgress(storageKey, total) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey))
+    if (!Number.isInteger(saved?.index) || saved.index < 0 || saved.index > total) return null
+    if (saved.index < total && !Number.isFinite(saved.deadline)) return null
+    if (!Array.isArray(saved.answers) || saved.answers.length !== total) return null
+    return saved
+  } catch {
+    return null
+  }
+}
+
+function secondsUntil(deadline) {
+  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+}
+
+function QuestionTimer({ deadline, onExpire }) {
+  const [secondsLeft, setSecondsLeft] = useState(() => secondsUntil(deadline))
+
+  useEffect(() => {
+    const tick = () => {
+      const remaining = secondsUntil(deadline)
+      setSecondsLeft(remaining)
+      if (remaining === 0) {
+        window.clearInterval(interval)
+        onExpire()
+      }
+    }
+    const interval = window.setInterval(tick, 200)
+    document.addEventListener('visibilitychange', tick)
+    tick()
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [deadline, onExpire])
+
+  return (
+    <span role="timer" className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 tabular-nums ${secondsLeft <= 5 ? 'bg-red-50 text-red-700' : 'bg-ulm-lavender/40 text-ulm-purple'}`}>
+      <Clock aria-hidden="true" className="h-4 w-4" />
+      {secondsLeft}s left
+    </span>
+  )
+}
+
 function StudentQuiz({ code }) {
+  const { student } = useAuth()
+  const storageKey = `cs_prep_teacher_quiz_progress:${student._id}:${code}`
   const [quiz, setQuiz] = useState(null)
   const [result, setResult] = useState(null)
-  const [answers, setAnswers] = useState([])
-  const [index, setIndex] = useState(0)
+  const [progress, setProgress] = useState(null)
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
+  const submitting = useRef(false)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const secondsPerQuestion = quiz?.secondsPerQuestion
+  const total = quiz?.questions.length ?? 0
+  const index = progress?.index ?? 0
+  const timedQuizFinished = Boolean(secondsPerQuestion && progress?.index === total)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -55,7 +108,10 @@ function StudentQuiz({ code }) {
         if (controller.signal.aborted) return
         setQuiz(data.quiz)
         setResult(data.result)
-        setAnswers(Array(data.quiz.questions.length).fill(null))
+        const questionTotal = data.quiz.questions.length
+        setProgress(data.quiz.secondsPerQuestion ? readTimedProgress(storageKey, questionTotal) : {
+          index: 0, answers: Array(questionTotal).fill(null), deadline: null,
+        })
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(err.message)
@@ -64,12 +120,21 @@ function StudentQuiz({ code }) {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [code, retry])
+  }, [code, retry, storageKey])
 
-  async function submit() {
-    const unanswered = answers.filter((answer) => answer === null).length
-    const message = unanswered ? `Submit the quiz with ${unanswered} unanswered question(s)?` : 'Submit your answers?'
-    if (!window.confirm(message)) return
+  useEffect(() => {
+    if (!secondsPerQuestion) return
+    try {
+      if (result) sessionStorage.removeItem(storageKey)
+      else if (progress) sessionStorage.setItem(storageKey, JSON.stringify(progress))
+    } catch {
+      // The quiz can continue when browser storage is unavailable.
+    }
+  }, [progress, result, secondsPerQuestion, storageKey])
+
+  const submitAnswers = useCallback(async (answers) => {
+    if (submitting.current) return
+    submitting.current = true
     setPending(true)
     setError('')
     try {
@@ -78,12 +143,44 @@ function StudentQuiz({ code }) {
     } catch (err) {
       setError(err.message)
     } finally {
+      submitting.current = false
       setPending(false)
     }
+  }, [code])
+
+  useEffect(() => {
+    if (!timedQuizFinished || result) return
+    const submission = window.setTimeout(() => submitAnswers(progress.answers), 0)
+    return () => window.clearTimeout(submission)
+  }, [timedQuizFinished, progress, result, submitAnswers])
+
+  const advance = useCallback(() => {
+    const nextIndex = index + 1
+    const deadline = secondsPerQuestion && nextIndex < total ? Date.now() + secondsPerQuestion * 1000 : null
+    setProgress((current) => current?.index === index ? { ...current, index: nextIndex, deadline } : current)
+  }, [index, total, secondsPerQuestion])
+
+  function startTimedQuiz() {
+    setProgress({ index: 0, answers: Array(total).fill(null), deadline: Date.now() + secondsPerQuestion * 1000 })
   }
 
-  const question = quiz?.questions[index]
-  const answered = answers.filter((answer) => answer !== null).length
+  function selectAnswer(id) {
+    if (progress.deadline && Date.now() >= progress.deadline) return
+    setProgress((current) => current.index === index ? {
+      ...current, answers: current.answers.map((answer, i) => i === index ? id : answer),
+    } : current)
+  }
+
+  function confirmSubmission() {
+    const unanswered = total - answered
+    const message = unanswered ? `Submit the quiz with ${unanswered} unanswered question(s)?` : 'Submit your answers?'
+    if (!window.confirm(message)) return
+    if (secondsPerQuestion) advance()
+    else void submitAnswers(progress.answers)
+  }
+
+  const question = progress && quiz?.questions[index]
+  const answered = progress?.answers.filter((answer) => answer !== null).length ?? 0
 
   return (
     <>
@@ -101,6 +198,18 @@ function StudentQuiz({ code }) {
             }}>Retry</button>
           </div>
         )}
+        {quiz && secondsPerQuestion && !result && !progress && (
+          <div className={`${panelClass} space-y-4`}>
+            <p className="font-semibold text-ulm-dark">{secondsPerQuestion} seconds per question</p>
+            <p className="text-sm text-gray-700">When time runs out, the quiz moves to the next question. The last question’s timer submits your answers.</p>
+            <button type="button" className={buttonClass} onClick={startTimedQuiz}>Start quiz</button>
+          </div>
+        )}
+        {timedQuizFinished && !result && (
+          error && !pending ? (
+            <button type="button" className={buttonClass} onClick={() => submitAnswers(progress.answers)}>Retry submission</button>
+          ) : <LoadingSpinner label="Submitting quiz…" />
+        )}
         {result ? (
           <div className={`${panelClass} space-y-3 text-center`} role="status">
             <h2 className="text-xl font-bold text-ulm-dark">Quiz Submitted</h2>
@@ -111,8 +220,11 @@ function StudentQuiz({ code }) {
         ) : question && (
           <div className={`${panelClass} space-y-5`}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-gray-700">
-              <span>Question {index + 1} of {quiz.questions.length}</span>
-              <span>{answered} answered</span>
+              <span>Question {index + 1} of {total}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span>{answered} answered</span>
+                {progress.deadline && <QuestionTimer key={index} deadline={progress.deadline} onExpire={advance} />}
+              </div>
             </div>
             <div>
               <p className="mb-2 text-xs font-semibold text-ulm-purple">{getCompetencyById(question.competencyId)?.name}</p>
@@ -120,15 +232,13 @@ function StudentQuiz({ code }) {
             </div>
             <div className="space-y-2" aria-label="Answer choices">
               {question.options.map((option) => (
-                <QuizOption key={option.id} option={option} selected={answers[index]} disabled={pending} onSelect={(id) => {
-                  setAnswers((items) => items.map((answer, i) => i === index ? id : answer))
-                }} />
+                <QuizOption key={option.id} option={option} selected={progress.answers[index]} disabled={pending} onSelect={selectAnswer} />
               ))}
             </div>
             <div className="flex justify-end">
-              {index < quiz.questions.length - 1 ? (
-                <button type="button" className={buttonClass} onClick={() => setIndex(index + 1)}>Next question</button>
-              ) : <button type="button" className={buttonClass} disabled={pending} onClick={submit}>{pending ? 'Submitting…' : 'Submit quiz'}</button>}
+              {index < total - 1 ? (
+                <button type="button" className={buttonClass} onClick={advance}>Next question</button>
+              ) : <button type="button" className={buttonClass} disabled={pending} onClick={confirmSubmission}>{pending ? 'Submitting…' : 'Submit quiz'}</button>}
             </div>
           </div>
         )}

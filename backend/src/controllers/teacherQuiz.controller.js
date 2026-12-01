@@ -7,6 +7,7 @@ import { SUBJECT_MAP } from '../utils/questionPool.js'
 
 const ANSWER_IDS = ['A', 'B', 'C', 'D']
 const QUESTION_COUNTS = [20, 30, 50, 100]
+const QUESTION_TIMES = [30, 40, 60, 90, 120]
 const CHOOSE_TOTAL = 'Choose 20, 30, 50, or 100 total questions.'
 const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
 
@@ -23,12 +24,16 @@ function readQuiz(data, publishing) {
   const title = text(data?.title)
   const description = text(data?.description)
   const questionCount = data?.questionCount
+  const secondsPerQuestion = data?.secondsPerQuestion
   const items = data?.questions
   if (title.length < 2 || title.length > 120 || description.length > 600) {
     return { error: 'Use a quiz title of 2–120 characters and a description of up to 600 characters.' }
   }
   if (questionCount !== undefined && !QUESTION_COUNTS.includes(questionCount)) {
     return { error: CHOOSE_TOTAL }
+  }
+  if (secondsPerQuestion != null && !QUESTION_TIMES.includes(secondsPerQuestion)) {
+    return { error: 'Turn the timer off or choose 30, 40, 60, 90, or 120 seconds per question.' }
   }
   const limit = questionCount ?? QUESTION_COUNTS.at(-1)
   if (!Array.isArray(items) || items.length > limit || (publishing && items.length < (questionCount ?? 1))) {
@@ -53,7 +58,10 @@ function readQuiz(data, publishing) {
     }
     questions.push({ competencyId, question, options, correctAnswer, explanation })
   }
-  return { quiz: { title, description, questions, ...(questionCount === undefined ? {} : { questionCount }) } }
+  const quiz = { title, description, questions }
+  if (questionCount !== undefined) quiz.questionCount = questionCount
+  if (secondsPerQuestion !== undefined) quiz.secondsPerQuestion = secondsPerQuestion
+  return { quiz }
 }
 
 function teacherQuizFilter(req) {
@@ -206,6 +214,7 @@ export async function joinTeacherQuiz(req, res) {
     quiz: {
       title: quiz.title,
       description: quiz.description,
+      secondsPerQuestion: quiz.secondsPerQuestion ?? null,
       questions: quiz.questions.map(({ competencyId, question, options }) => ({ competencyId, question, options })),
     },
     result: publicScore(attempt),

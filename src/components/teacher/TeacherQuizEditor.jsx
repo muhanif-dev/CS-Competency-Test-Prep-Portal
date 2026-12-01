@@ -7,6 +7,7 @@ import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryB
 
 const OPTION_IDS = ['A', 'B', 'C', 'D']
 const QUESTION_COUNTS = [20, 30, 50, 100]
+const QUESTION_TIMES = [30, 40, 60, 90, 120]
 
 function TeacherBank({ onAdd, selected, atLimit }) {
   const [subject, setSubject] = useState(competencies[0].id)
@@ -190,6 +191,8 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
   const [title, setTitle] = useState(quiz?.title || '')
   const [description, setDescription] = useState(quiz?.description || '')
   const [questionCount, setQuestionCount] = useState(quiz ? quiz.questionCount : QUESTION_COUNTS[0])
+  const [timerEnabled, setTimerEnabled] = useState(quiz?.secondsPerQuestion != null)
+  const [secondsPerQuestion, setSecondsPerQuestion] = useState(quiz?.secondsPerQuestion ?? 60)
   const [questions, setQuestions] = useState(() => (quiz?.questions || []).map((question, index) => ({
     ...question, explanation: question.explanation || '', localId: index,
   })))
@@ -220,7 +223,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
     const publishing = event.nativeEvent.submitter?.value === 'publish'
     if (publishing && !window.confirm('Publish this quiz? Its questions will be locked once students can join.')) return
     const draft = {
-      title, description, questionCount,
+      title, description, questionCount, secondsPerQuestion: timerEnabled ? secondsPerQuestion : null,
       questions: questions.map(({ competencyId, question, options, correctAnswer, explanation }) => ({
         competencyId, question, options, correctAnswer, explanation,
       })),
@@ -263,6 +266,21 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
             Description (optional)
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={600} className={inputClass} />
           </label>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:col-span-2">
+            <label className="flex min-h-10 items-center gap-2 text-sm font-semibold text-ulm-dark">
+              <input type="checkbox" checked={timerEnabled} onChange={(event) => setTimerEnabled(event.target.checked)}
+                className="h-4 w-4 accent-ulm-purple focus-visible:outline-ulm-purple" />
+              Enable question timer
+            </label>
+            {timerEnabled && (
+              <label className={labelClass}>
+                Time per question
+                <select className={inputClass} value={secondsPerQuestion} onChange={(event) => setSecondsPerQuestion(Number(event.target.value))}>
+                  {QUESTION_TIMES.map((seconds) => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
+                </select>
+              </label>
+            )}
+          </div>
         </div>
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
           <TeacherBank onAdd={addQuestion} selected={questions} atLimit={atLimit} />
