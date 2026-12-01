@@ -125,8 +125,7 @@ function StudentQuiz({ code }) {
                 }} />
               ))}
             </div>
-            <div className="flex flex-wrap justify-between gap-2">
-              <button type="button" className={secondaryButtonClass} disabled={index === 0 || pending} onClick={() => setIndex(index - 1)}>Previous</button>
+            <div className="flex justify-end">
               {index < quiz.questions.length - 1 ? (
                 <button type="button" className={buttonClass} onClick={() => setIndex(index + 1)}>Next question</button>
               ) : <button type="button" className={buttonClass} disabled={pending} onClick={submit}>{pending ? 'Submitting…' : 'Submit quiz'}</button>}
