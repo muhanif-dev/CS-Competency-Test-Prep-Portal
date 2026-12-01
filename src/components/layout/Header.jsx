@@ -1,332 +1,255 @@
-import { Award, BarChart3, LogOut, Menu, User, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+﻿import { BrainCircuit, ChevronDown, ClipboardList, LogOut, Menu, User, X } from 'lucide-react'
+import { startTransition, useEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
-const navItems = [
-  { to: '/', label: 'Home' },
-  { to: '/live-quiz', label: 'Live Quiz', isLive: true },
-  { to: '/practice/setup?competency=all', label: 'Full Mock Test', isSpecial: true },
-  { to: '/quiz/setup', label: 'AI Quiz' },
-  { to: '/leaderboard', label: 'Leaderboard', isLeaderboard: true },
+const siteLinks = [
+  { to: '/leaderboard', label: 'Leaderboard', dot: 'green' },
   { to: '/projects', label: 'Projects' },
   { to: '/about', label: 'About Us' },
 ]
 
-export default function Header() {
-  const [open, setOpen] = useState(false)
-  const { isAuthenticated, student, logout } = useAuth()
-  const navigate = useNavigate()
+const quizLinks = [
+  { to: '/quiz/setup', label: 'AI Quiz', icon: BrainCircuit },
+  { to: '/live-quiz', label: 'Live Quiz', dot: 'red' },
+  { to: '/practice/setup?competency=all', label: 'Full Mock Test', icon: ClipboardList },
+]
 
-  const handleLogout = () => {
-    logout()
-    setOpen(false)
-    navigate('/')
+const loginLinks = [
+  { to: '/teacher/login', label: 'Log in as Teacher' },
+  { to: '/login', label: 'Log in as Student' },
+  { to: '/admin', label: 'Log in as Admin' },
+]
+
+const signupLinks = [
+  { to: '/teacher/request', label: 'Sign up as Teacher' },
+  { to: '/register', label: 'Sign up as Student' },
+]
+
+const studentLinks = [
+  { to: '/dashboard', label: 'Student Dashboard' },
+  loginLinks[0],
+  loginLinks[2],
+]
+
+const navControlClass = 'flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-ulm-purple lg:w-auto'
+const menuItemClass = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-ulm-dark hover:bg-ulm-lavender/60 hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple'
+
+function navLinkClass({ isActive }) {
+  return navControlClass + (isActive
+    ? ' bg-ulm-lavender text-ulm-purple'
+    : ' text-ulm-dark hover:bg-ulm-lavender/55 hover:text-ulm-purple')
+}
+
+function StatusDot({ color }) {
+  const isRed = color === 'red'
+  return (
+    <span aria-hidden="true" className="relative flex h-2 w-2 shrink-0">
+      <span className={`absolute inset-0 rounded-full opacity-75 motion-safe:animate-ping ${isRed ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+      <span className={`relative h-2 w-2 rounded-full ${isRed ? 'bg-rose-600' : 'bg-emerald-600'}`} />
+    </span>
+  )
+}
+
+function desktopHover(event) {
+  return event.pointerType === 'mouse' && window.matchMedia('(min-width: 64rem) and (hover: hover)').matches
+}
+
+function NavDropdown({ id, label, links, openMenu, setOpenMenu, onNavigate, active, primary, icon, children }) {
+  const isOpen = openMenu?.id === id
+  const triggerId = 'header-' + id + '-trigger'
+  const panelId = 'header-' + id + '-panel'
+  const tone = primary
+    ? ' bg-ulm-purple text-white hover:bg-ulm-purple-dark'
+    : active || isOpen
+      ? ' bg-ulm-lavender text-ulm-purple'
+      : ' text-ulm-dark hover:bg-ulm-lavender/55 hover:text-ulm-purple'
+
+  function dismiss() {
+    setOpenMenu((current) => current?.id === id ? null : current)
   }
 
-  // Close mobile menu on Escape key press
+  return (
+    <div
+      className="relative"
+      data-header-dropdown
+      onPointerEnter={(event) => {
+        if (desktopHover(event)) {
+          setOpenMenu((current) => current?.id === id ? current : { id, pinned: false })
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (!desktopHover(event) || event.currentTarget.contains(document.activeElement)) return
+        setOpenMenu((current) => current?.id === id && !current.pinned ? null : current)
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismiss()
+      }}
+    >
+      <button
+        id={triggerId}
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        className={navControlClass + tone}
+        onClick={() => setOpenMenu((current) => current?.id === id && current.pinned ? null : { id, pinned: true })}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          {icon}
+          <span className="max-w-32 truncate">{label}</span>
+        </span>
+        <ChevronDown className={'h-4 w-4 shrink-0 transition-transform' + (isOpen ? ' rotate-180' : '')} aria-hidden="true" />
+      </button>
+      <div
+        id={panelId}
+        hidden={!isOpen}
+        className="pt-1 lg:absolute lg:right-0 lg:top-full lg:z-10 lg:w-max lg:min-w-48 lg:pt-2"
+      >
+        <ul className="space-y-0.5 rounded-xl border border-ulm-lavender bg-white p-1 lg:shadow-lg" aria-labelledby={triggerId}>
+          {links.map(({ to, label: itemLabel, dot, icon: Icon }) => (
+            <li key={to}>
+              <NavLink to={to} onClick={onNavigate} className={menuItemClass}>
+                {(Icon || dot) && (
+                  <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center text-ulm-purple">
+                    {Icon ? <Icon className="h-4 w-4" /> : <StatusDot color={dot} />}
+                  </span>
+                )}
+                {itemLabel}
+              </NavLink>
+            </li>
+          ))}
+          {children}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+export default function Header() {
+  const { isAuthenticated, student, logout } = useAuth()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [openMenu, setOpenMenu] = useState(null)
+  const headerRef = useRef(null)
+  const mobileButtonRef = useRef(null)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const onQuizPage = /^\/(?:quiz|practice|live-quiz)(?:\/|$)/.test(pathname)
+
+  function closeNavigation() {
+    setOpenMenu(null)
+    setDrawerOpen(false)
+  }
+
   useEffect(() => {
-    function handleKeyDown(e) {
-      if (e.key === 'Escape') {
-        setOpen(false)
+    if (!drawerOpen && !openMenu) return
+
+    function handleOutsideClick(event) {
+      if (!headerRef.current?.contains(event.target)) {
+        setOpenMenu(null)
+        setDrawerOpen(false)
+      } else if (!event.target.closest('[data-header-dropdown]')) {
+        setOpenMenu(null)
       }
     }
-    if (open) {
-      window.addEventListener('keydown', handleKeyDown)
+
+    function handleEscape(event) {
+      if (event.key !== 'Escape') return
+      if (openMenu) {
+        setOpenMenu(null)
+        document.getElementById('header-' + openMenu.id + '-trigger')?.focus()
+      } else {
+        setDrawerOpen(false)
+        mobileButtonRef.current?.focus()
+      }
     }
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open])
+
+    document.addEventListener('pointerdown', handleOutsideClick)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsideClick)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [drawerOpen, openMenu])
+
+  const dropdownProps = { openMenu, setOpenMenu, onNavigate: closeNavigation }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-ulm-lavender/80 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
-        {/* Brand / Logo */}
-        <Link to="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-          <img
-            src="/logo.png"
-            alt="TestPrepHub Logo"
-            className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 object-contain"
-          />
-          <div className="min-w-0">
-            <p className="truncate text-sm sm:text-base font-bold text-ulm-dark tracking-tight">
-              CS Competency Portal
-            </p>
-            <p className="hidden text-[11px] text-gray-500 xl:block leading-tight">
-              TestPrepHub · Test Preparation
-            </p>
-          </div>
+    <header ref={headerRef} className="sticky top-0 z-50 border-b border-ulm-lavender bg-white">
+      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:px-6">
+        <Link to="/" onClick={closeNavigation} className="flex min-w-0 items-center gap-2">
+          <img src="/logo.png" alt="" className="h-8 w-8 shrink-0 object-contain" />
+          <span className="truncate text-sm font-bold tracking-tight text-ulm-dark sm:text-base">CS Competency Portal</span>
         </Link>
 
-        {/* Desktop Navigation (visible on lg: 1024px and up) */}
-        <nav className="hidden items-center gap-1 lg:flex xl:gap-1.5" aria-label="Main">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => {
-                if (item.isLive) {
-                  return `inline-flex items-center gap-1.5 rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-semibold transition whitespace-nowrap ${
-                    isActive
-                      ? 'bg-ulm-purple text-white shadow-xs'
-                      : 'border border-ulm-purple/30 bg-ulm-lavender/50 text-ulm-purple hover:bg-ulm-purple hover:text-white'
-                  }`
-                }
-                if (item.isSpecial) {
-                  return `inline-flex items-center gap-1.5 rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-semibold transition whitespace-nowrap ${
-                    isActive
-                      ? 'bg-ulm-purple text-white shadow-xs'
-                      : 'border border-ulm-purple/30 bg-ulm-lavender/40 text-ulm-purple hover:bg-ulm-purple hover:text-white'
-                  }`
-                }
-                if (item.isLeaderboard) {
-                  return `inline-flex items-center gap-1.5 rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-semibold transition whitespace-nowrap ${
-                    isActive
-                      ? 'bg-ulm-purple text-white shadow-xs'
-                      : 'border border-emerald-500/30 bg-emerald-50/60 text-emerald-800 hover:bg-ulm-purple hover:text-white'
-                  }`
-                }
-                return `rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-ulm-purple text-white shadow-xs'
-                    : 'text-ulm-dark hover:bg-ulm-lavender hover:text-ulm-purple'
-                }`
-              }}
-              end={item.to === '/'}
-            >
-              {({ isActive }) => (
-                <>
-                  {item.isLive && (
-                    <span className="relative flex h-2 w-2 shrink-0">
-                      <span
-                        className={`animate-ping absolute inline-flex h-full w-full rounded-full ${
-                          isActive ? 'bg-emerald-300' : 'bg-rose-400'
-                        } opacity-75`}
-                      ></span>
-                      <span
-                        className={`relative inline-flex rounded-full h-2 w-2 ${
-                          isActive ? 'bg-emerald-400' : 'bg-rose-600'
-                        }`}
-                      ></span>
-                    </span>
-                  )}
-                  {item.isLeaderboard && (
-                    <span className="relative flex h-2 w-2 shrink-0">
-                      <span
-                        className={`animate-ping absolute inline-flex h-full w-full rounded-full ${
-                          isActive ? 'bg-emerald-300' : 'bg-emerald-400'
-                        } opacity-75`}
-                      ></span>
-                      <span
-                        className={`relative inline-flex rounded-full h-2 w-2 ${
-                          isActive ? 'bg-emerald-400' : 'bg-emerald-600'
-                        }`}
-                      ></span>
-                    </span>
-                  )}
-                  {item.isSpecial && <Award className="h-3.5 w-3.5 xl:h-4 xl:w-4 shrink-0" />}
-                  {item.isLeaderboard && <BarChart3 className="h-3.5 w-3.5 xl:h-4 xl:w-4 shrink-0" />}
-                  <span>{item.label}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
+        <button
+          ref={mobileButtonRef}
+          type="button"
+          className="inline-flex shrink-0 rounded-lg p-2 text-ulm-dark hover:bg-ulm-lavender/55 focus-visible:outline-2 focus-visible:outline-ulm-purple lg:hidden"
+          aria-expanded={drawerOpen}
+          aria-controls="header-navigation"
+          aria-label={drawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          onClick={() => {
+            setOpenMenu(null)
+            setDrawerOpen((current) => !current)
+          }}
+        >
+          {drawerOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+        </button>
 
-          {/* Desktop Auth Section */}
-          {isAuthenticated ? (
-            <div className="ml-1.5 flex items-center gap-1.5 shrink-0">
-              <NavLink
-                to="/dashboard"
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs xl:text-sm font-semibold transition whitespace-nowrap ${
-                    isActive
-                      ? 'bg-ulm-purple text-white shadow-xs'
-                      : 'border border-ulm-purple/30 bg-ulm-lavender/40 text-ulm-purple hover:bg-ulm-purple hover:text-white'
-                  }`
-                }
-              >
-                <User className="h-3.5 w-3.5" />
-                <span className="max-w-[70px] xl:max-w-[100px] truncate">
-                  {student?.fullName?.split(' ')[0]}
+        <nav
+          id="header-navigation"
+          aria-label="Main"
+          className={(drawerOpen ? 'flex' : 'hidden') + ' absolute inset-x-0 top-full max-h-[calc(100dvh-3rem)] flex-col gap-2 overflow-y-auto border-b border-ulm-lavender bg-white px-3 py-3 shadow-lg lg:static lg:flex lg:max-h-none lg:flex-row lg:items-center lg:gap-3 lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none'}
+        >
+          <div className="flex flex-col gap-1 lg:flex-row lg:items-center">
+            <NavLink to="/" end onClick={closeNavigation} className={navLinkClass}>Home</NavLink>
+            <NavDropdown {...dropdownProps} id="quizzes" label="Generate Quiz" links={quizLinks} active={onQuizPage} />
+            {siteLinks.map(({ to, label, dot }) => (
+              <NavLink key={to} to={to} onClick={closeNavigation} className={navLinkClass}>
+                <span className="inline-flex items-center gap-2">
+                  {dot && <StatusDot color={dot} />}
+                  {label}
                 </span>
               </NavLink>
-              <button
-                onClick={handleLogout}
-                className="inline-flex items-center justify-center rounded-lg p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                title="Log out"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <div className="ml-1.5 flex items-center gap-1.5 shrink-0">
-              <NavLink
-                to="/login"
-                className="rounded-lg px-2.5 py-1.5 text-xs xl:text-sm font-semibold text-ulm-dark hover:bg-ulm-lavender transition whitespace-nowrap"
-              >
-                Log In
-              </NavLink>
-              <NavLink
-                to="/register"
-                className="inline-flex items-center rounded-lg bg-ulm-purple px-3 py-1.5 text-xs xl:text-sm font-bold text-white hover:bg-ulm-purple-dark transition shadow-xs whitespace-nowrap"
-              >
-                Sign Up
-              </NavLink>
-            </div>
-          )}
-        </nav>
-
-        {/* Mobile/Tablet Menu Button (visible on screens below lg: 1024px) */}
-        <button
-          type="button"
-          className="inline-flex rounded-lg p-2 text-ulm-dark hover:bg-ulm-lavender focus:outline-none focus:ring-2 focus:ring-ulm-purple/30 lg:hidden cursor-pointer"
-          aria-expanded={open}
-          aria-label={open ? 'Close navigation menu' : 'Open navigation menu'}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
-      </div>
-
-      {/* Mobile/Tablet Drawer Menu */}
-      {open && (
-        <nav
-          className="border-t border-ulm-lavender bg-white px-4 py-3.5 shadow-xl lg:hidden max-h-[calc(100vh-4rem)] overflow-y-auto"
-          aria-label="Mobile Navigation"
-        >
-          {/* User profile card in mobile drawer if logged in */}
-          {isAuthenticated && (
-            <div className="mb-3 flex items-center justify-between rounded-xl bg-ulm-lavender/40 p-3 border border-ulm-lavender/80">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ulm-purple text-white font-bold text-xs">
-                  {student?.fullName?.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-ulm-dark leading-tight">
-                    {student?.fullName}
-                  </p>
-                  <p className="truncate text-xs text-gray-500 mt-0.5">
-                    {student?.university}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Log Out</span>
-              </button>
-            </div>
-          )}
-
-          <ul className="flex flex-col gap-1.5">
-            {navItems.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  className={({ isActive }) => {
-                    if (item.isLive) {
-                      return `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
-                        isActive
-                          ? 'bg-ulm-purple text-white shadow-xs'
-                          : 'bg-ulm-lavender/50 text-ulm-purple hover:bg-ulm-lavender'
-                      }`
-                    }
-                    if (item.isSpecial) {
-                      return `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
-                        isActive
-                          ? 'bg-ulm-purple text-white shadow-xs'
-                          : 'bg-ulm-lavender/50 text-ulm-purple hover:bg-ulm-lavender'
-                      }`
-                    }
-                    if (item.isLeaderboard) {
-                      return `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
-                        isActive
-                          ? 'bg-ulm-purple text-white shadow-xs'
-                          : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      }`
-                    }
-                    return `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-ulm-purple text-white shadow-xs'
-                        : 'text-ulm-dark hover:bg-ulm-lavender hover:text-ulm-purple'
-                    }`
-                  }}
-                  end={item.to === '/'}
-                  onClick={() => setOpen(false)}
-                >
-                  {({ isActive }) => (
-                    <>
-                      {item.isLive && (
-                        <span className="relative flex h-2 w-2 shrink-0">
-                          <span
-                            className={`animate-ping absolute inline-flex h-full w-full rounded-full ${
-                              isActive ? 'bg-emerald-300' : 'bg-rose-400'
-                            } opacity-75`}
-                          ></span>
-                          <span
-                            className={`relative inline-flex rounded-full h-2 w-2 ${
-                              isActive ? 'bg-emerald-400' : 'bg-rose-600'
-                            }`}
-                          ></span>
-                        </span>
-                      )}
-                      {item.isLeaderboard && (
-                        <span className="relative flex h-2 w-2 shrink-0">
-                          <span
-                            className={`animate-ping absolute inline-flex h-full w-full rounded-full ${
-                              isActive ? 'bg-emerald-300' : 'bg-emerald-400'
-                            } opacity-75`}
-                          ></span>
-                          <span
-                            className={`relative inline-flex rounded-full h-2 w-2 ${
-                              isActive ? 'bg-emerald-400' : 'bg-emerald-600'
-                            }`}
-                          ></span>
-                        </span>
-                      )}
-                      {item.isSpecial && <Award className="h-4 w-4 shrink-0" />}
-                      {item.isLeaderboard && <BarChart3 className="h-4 w-4 shrink-0" />}
-                      <span>{item.label}</span>
-                    </>
-                  )}
-                </NavLink>
-              </li>
             ))}
-
-            {/* Mobile Auth actions */}
-            <li className="mt-2 border-t border-gray-100 pt-3">
-              {isAuthenticated ? (
-                <NavLink
-                  to="/dashboard"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-ulm-purple px-4 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-ulm-purple-dark transition"
-                >
-                  <User className="h-4 w-4" />
-                  <span>Open My Dashboard</span>
-                </NavLink>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <NavLink
-                    to="/login"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center justify-center rounded-xl border border-ulm-purple/30 bg-ulm-lavender/30 px-3 py-2.5 text-sm font-semibold text-ulm-purple hover:bg-ulm-lavender transition"
-                  >
-                    Log In
-                  </NavLink>
-                  <NavLink
-                    to="/register"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center justify-center rounded-xl bg-ulm-purple px-3 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-ulm-purple-dark transition"
-                  >
-                    Sign Up Free
-                  </NavLink>
-                </div>
-              )}
-            </li>
-          </ul>
+          </div>
+          <div className="flex flex-col gap-1 border-t border-ulm-lavender pt-2 lg:flex-row lg:items-center lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3">
+            {isAuthenticated ? (
+              <NavDropdown
+                {...dropdownProps}
+                id="student-account"
+                label={student?.fullName?.split(' ')[0] || 'Account'}
+                links={studentLinks}
+                active={pathname === '/dashboard'}
+                icon={<User className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              >
+                <li>
+                  <button type="button" className={menuItemClass} onClick={() => {
+                    closeNavigation()
+                    startTransition(() => {
+                      logout()
+                      navigate('/', { replace: true })
+                    })
+                  }}>
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    Log Out
+                  </button>
+                </li>
+              </NavDropdown>
+            ) : (
+              <>
+                <NavDropdown {...dropdownProps} id="login" label="Log In" links={loginLinks} />
+                <NavDropdown {...dropdownProps} id="signup" label="Sign Up" links={signupLinks} primary>
+                  <li className="border-t border-ulm-lavender px-3 py-2 text-sm text-gray-600">
+                    <span className="block font-medium">Sign up as Admin</span>
+                    <span className="block text-xs">Accounts set up by the site owner</span>
+                  </li>
+                </NavDropdown>
+              </>
+            )}
+          </div>
         </nav>
-      )}
+      </div>
     </header>
   )
 }

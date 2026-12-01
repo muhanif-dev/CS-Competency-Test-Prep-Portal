@@ -9,8 +9,6 @@ const footerLinks = [
   { to: "/leaderboard", label: "Leaderboard", isLeaderboard: true },
   { to: "/projects", label: "Projects" },
   { to: "/about", label: "About Us" },
-  { to: "/teacher", label: "Teacher Portal" },
-  { to: "/admin", label: "Admin" },
 ];
 
 export default function Footer() {
