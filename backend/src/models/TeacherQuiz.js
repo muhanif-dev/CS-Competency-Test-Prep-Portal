@@ -11,6 +11,7 @@ const questionSchema = new mongoose.Schema({
   options: [optionSchema],
   correctAnswer: { type: String, required: true },
   explanation: String,
+  bankQuestionId: String,
 }, { _id: false })
 
 const schema = new mongoose.Schema({

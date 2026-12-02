@@ -8,6 +8,13 @@ import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryB
 const OPTION_IDS = ['A', 'B', 'C', 'D']
 const QUESTION_COUNTS = [20, 30, 50, 100]
 const QUESTION_TIMES = [30, 40, 60, 90, 120]
+const questionPanelClass = `${panelClass} flex min-h-0 min-w-0 flex-col gap-4`
+const questionListClass = 'min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 focus-visible:outline-2 focus-visible:outline-ulm-purple'
+
+function matchesBankQuestion(selected, bankQuestion) {
+  if (selected.bankQuestionId && bankQuestion.bankQuestionId) return selected.bankQuestionId === bankQuestion.bankQuestionId
+  return selected.competencyId === bankQuestion.competencyId && selected.question.trim() === bankQuestion.question.trim()
+}
 
 function TeacherBank({ onAdd, selected, atLimit }) {
   const [subject, setSubject] = useState(competencies[0].id)
@@ -18,20 +25,31 @@ function TeacherBank({ onAdd, selected, atLimit }) {
   const [expandedQuestionId, setExpandedQuestionId] = useState(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const selection = JSON.stringify(selected.flatMap(({ bankQuestionId, competencyId, question }) => {
+    if (bankQuestionId) return [{ bankQuestionId }]
+    const prompt = question.trim()
+    return competencyId === subject && prompt ? [{ question: prompt }] : []
+  }))
+  const availableQuestions = bank?.questions.filter((question) => !selected.some((item) => matchesBankQuestion(item, question))) ?? []
+  const changingPage = bank != null && bank.page !== page
+  const refilling = bank?.selection !== selection
 
   useEffect(() => {
     const controller = new AbortController()
-    teacherRequest('/bank', { params: { subject, search, page }, signal: controller.signal })
+    teacherRequest('/bank', {
+      method: 'POST', data: { subject, search, page, selected: JSON.parse(selection) }, signal: controller.signal,
+    })
       .then((data) => {
         if (controller.signal.aborted) return
-        setBank(data)
+        setBank({ ...data, selection })
+        setPage(data.page)
         setError('')
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(err.message)
       })
     return () => controller.abort()
-  }, [subject, search, page, retry])
+  }, [subject, search, page, retry, selection])
 
   function changeSubject(event) {
     setBank(null)
@@ -48,13 +66,8 @@ function TeacherBank({ onAdd, selected, atLimit }) {
     setRetry((value) => value + 1)
   }
 
-  function changePage(nextPage) {
-    setBank(null)
-    setPage(nextPage)
-  }
-
   return (
-    <section className={`${panelClass} space-y-4`} aria-label="Question bank">
+    <section className={questionPanelClass} aria-label="Question bank">
       <h2 className="text-lg font-bold text-ulm-dark">Question Bank</h2>
       <label className={labelClass}>
         Bank subject
@@ -79,10 +92,13 @@ function TeacherBank({ onAdd, selected, atLimit }) {
         </div>
       ) : !bank ? <p role="status" className="text-sm text-gray-600">Loading questions…</p> : (
         <>
-          {bank.questions.length === 0 ? <p className="text-sm text-gray-600">No matching questions.</p> : (
-            <ul className="max-h-[30rem] space-y-2 overflow-y-auto pr-1">
-              {bank.questions.map((question) => {
-                const alreadyAdded = selected.some((item) => item.competencyId === question.competencyId && item.question === question.question)
+          {changingPage || (refilling && availableQuestions.length === 0) ? (
+            <p role="status" className="text-sm text-gray-600">Loading questions…</p>
+          ) : availableQuestions.length === 0 ? (
+            <p className="text-sm text-gray-600">{bank.hasMatches ? 'All matching questions are already in your quiz.' : 'No matching questions.'}</p>
+          ) : (
+            <ul className={questionListClass} tabIndex={0} aria-label="Available questions">
+              {availableQuestions.map((question) => {
                 const isExpanded = expandedQuestionId === question.id
                 const detailsId = `bank-question-details-${question.id}`
                 return (
@@ -93,9 +109,9 @@ function TeacherBank({ onAdd, selected, atLimit }) {
                         {question.topic && <p className="mt-1 text-xs text-gray-600">{question.topic}</p>}
                       </div>
                       <div className="flex shrink-0 items-stretch gap-2">
-                        <button type="button" className={secondaryButtonClass} disabled={alreadyAdded || atLimit}
+                        <button type="button" className={secondaryButtonClass} disabled={atLimit}
                           onClick={() => onAdd(question)} aria-label={`Add bank question ${question.question}`}>
-                          {alreadyAdded ? 'Added' : 'Add'}
+                          Add
                         </button>
                         <button
                           type="button"
@@ -144,7 +160,11 @@ function TeacherBank({ onAdd, selected, atLimit }) {
               })}
             </ul>
           )}
-          <PageControls page={bank.page} totalPages={bank.totalPages} onChange={changePage} />
+          {bank.totalPages > 1 && (
+            <div className="mt-auto shrink-0">
+              <PageControls page={bank.page} totalPages={bank.totalPages} onChange={setPage} disabled={changingPage} />
+            </div>
+          )}
         </>
       )}
     </section>
@@ -207,7 +227,10 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
   function addQuestion(question) {
     if (atLimit) return
     const localId = nextId.current++
-    setQuestions((items) => items.length >= limit ? items : [...items, { ...question, explanation: question.explanation || '', localId }])
+    setQuestions((items) => {
+      if (items.length >= limit || (question.id && items.some((item) => matchesBankQuestion(item, question)))) return items
+      return [...items, { ...question, explanation: question.explanation || '', localId }]
+    })
     if (!question.question) setExpanded(localId)
   }
 
@@ -224,8 +247,8 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
     if (publishing && !window.confirm('Publish this quiz? Its questions will be locked once students can join.')) return
     const draft = {
       title, description, questionCount, secondsPerQuestion: timerEnabled ? secondsPerQuestion : null,
-      questions: questions.map(({ competencyId, question, options, correctAnswer, explanation }) => ({
-        competencyId, question, options, correctAnswer, explanation,
+      questions: questions.map(({ competencyId, question, options, correctAnswer, explanation, bankQuestionId }) => ({
+        competencyId, question, options, correctAnswer, explanation, bankQuestionId,
       })),
     }
     setPending(true)
@@ -282,16 +305,19 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
             )}
           </div>
         </div>
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <div className="grid auto-rows-[clamp(26rem,72dvh,40rem)] grid-cols-1 gap-5 lg:grid-cols-2">
           <TeacherBank onAdd={addQuestion} selected={questions} atLimit={atLimit} />
-          <section className={`${panelClass} min-w-0 space-y-4`} aria-label="Selected questions">
+          <section className={questionPanelClass} aria-label="Selected questions">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-ulm-dark">Questions <span className="text-sm font-medium text-gray-600">{questions.length}/{limit}</span></h2>
+              <h2 className="text-lg font-bold text-ulm-dark">Selected Questions <span className="text-sm font-medium text-gray-600">{questions.length}/{limit}</span></h2>
               <button type="button" className={secondaryButtonClass} disabled={atLimit} onClick={addCustomQuestion}>Add custom question</button>
             </div>
             {questions.length === 0 && <p className="text-sm text-gray-600">Add a bank question or write your own.</p>}
-            {remaining > 0 && <p className="text-sm text-gray-600">Add {remaining} more {remaining === 1 ? 'question' : 'questions'} to publish.</p>}
-            <ol className="space-y-2">
+            <div className="min-h-5 shrink-0">
+              {remaining > 0 && <p className="text-sm text-gray-600">Add {remaining} more {remaining === 1 ? 'question' : 'questions'} to publish.</p>}
+            </div>
+            <ol className={questionListClass}
+              tabIndex={questions.length > 0 ? 0 : undefined} aria-label="Selected question list">
               {questions.map((question, index) => {
                 const isExpanded = expanded === question.localId
                 const detailsId = `selected-question-details-${question.localId}`

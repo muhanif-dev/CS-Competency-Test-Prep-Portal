@@ -208,10 +208,40 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
   })
 
   let quizId, joinCode
+  await t.test('teacher bank refills pages after selected questions are excluded', async () => {
+    const subject = 'databases'
+    const first = await request('/teacher/bank?subject=' + subject, { token: teacherToken })
+    const next = await request('/teacher/bank?subject=' + subject + '&page=2', { token: teacherToken })
+    const selected = first.questions.map(({ bankQuestionId }) => ({ bankQuestionId }))
+    const excludedIds = new Set(selected.map((item) => item.bankQuestionId))
+    selected[0] = { question: first.questions[0].question }
+    const searchBank = (page, exclusions = selected) => request('/teacher/bank', {
+      method: 'POST', body: { subject, page, selected: exclusions }, token: teacherToken,
+    })
+
+    const refilled = await searchBank(1)
+    assert.equal(refilled.page, 1)
+    assert.equal(refilled.questions.length, first.questions.length)
+    assert.equal(refilled.questions[0].id, next.questions.find((item) => !excludedIds.has(item.bankQuestionId)).id)
+    assert.ok(refilled.questions.every((item) => !excludedIds.has(item.bankQuestionId)))
+    assert.ok(refilled.totalPages > 1 && refilled.totalPages < first.totalPages)
+
+    const second = await searchBank(2)
+    assert.equal(second.page, 2)
+    assert.ok(second.questions.every((item) => !refilled.questions.some(({ id }) => id === item.id)))
+    const last = await searchBank(first.totalPages)
+    assert.equal(last.page, refilled.totalPages)
+    assert.ok(last.questions.length > 0)
+
+    const restored = await searchBank(1, selected.slice(1))
+    assert.equal(restored.questions[0].id, first.questions[0].id)
+  })
+
   await t.test('teacher drafts, question bank, publication, and ownership boundaries', async () => {
     const bank = await request('/teacher/bank?subject=databases&search=DBMS', { token: teacherToken })
     const bankQuestion = bank.questions[0]
     assert.ok(bankQuestion.correctAnswer)
+    assert.match(bankQuestion.bankQuestionId, /^[a-f0-9]{64}$/)
     const custom = {
       competencyId: 'operating-systems', question: 'What is a process?',
       options: ['A', 'B', 'C', 'D'].map((id) => ({ id, text: 'Choice ' + id })),
@@ -223,6 +253,9 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     assert.equal(quiz.joinCode, undefined)
     quizId = quiz._id
     const path = '/teacher/quizzes/' + quizId
+    const { quiz: savedDraft } = await request(path, { token: teacherToken })
+    assert.equal(savedDraft.questions[0].bankQuestionId, bankQuestion.bankQuestionId)
+    assert.equal(savedDraft.questions[1].bankQuestionId, undefined)
     await request(path, { token: otherToken, expected: 404 })
     await request(path + '/publish', { method: 'POST', body, token: otherToken, expected: 404 })
     const { quiz: published } = await request(path + '/publish', { method: 'POST', body, token: teacherToken })

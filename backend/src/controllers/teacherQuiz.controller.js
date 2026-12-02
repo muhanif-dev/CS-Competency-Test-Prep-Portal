@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import mongoose from 'mongoose'
 import Student from '../models/Student.js'
 import TeacherQuiz from '../models/TeacherQuiz.js'
@@ -10,6 +10,7 @@ const QUESTION_COUNTS = [20, 30, 50, 100]
 const QUESTION_TIMES = [30, 40, 60, 90, 120]
 const CHOOSE_TOTAL = 'Choose 20, 30, 50, or 100 total questions.'
 const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
+const teacherBanks = new Map()
 
 function readPage(value) {
   const page = Number(value)
@@ -18,6 +19,14 @@ function readPage(value) {
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+function isBankQuestionId(value) {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+}
+
+function bankQuestionIdFor(subject, prompt) {
+  return createHash('sha256').update(`${subject}:${prompt.trim()}`).digest('hex')
 }
 
 function readQuiz(data, publishing) {
@@ -56,7 +65,8 @@ function readQuiz(data, publishing) {
     if (options.some((option) => !option.text || option.text.length > 1000)) {
       return { error: `Question ${index + 1} needs four choices of up to 1000 characters each.` }
     }
-    questions.push({ competencyId, question, options, correctAnswer, explanation })
+    const bankQuestionId = isBankQuestionId(item.bankQuestionId) ? item.bankQuestionId : undefined
+    questions.push({ competencyId, question, options, correctAnswer, explanation, bankQuestionId })
   }
   const quiz = { title, description, questions }
   if (questionCount !== undefined) quiz.questionCount = questionCount
@@ -73,16 +83,11 @@ function notFound(res) {
   return res.status(404).json({ error: 'Quiz not found.' })
 }
 
-export function getTeacherBank(req, res) {
-  const { subject } = req.query
-  if (typeof subject !== 'string' || !Object.hasOwn(SUBJECT_MAP, subject)) {
-    return res.status(400).json({ error: 'Choose a valid subject.' })
-  }
-  const search = text(req.query.search).slice(0, 100).toLowerCase()
-  const page = readPage(req.query.page)
-  const pageSize = 20
+function teacherBankFor(subject) {
+  if (teacherBanks.has(subject)) return teacherBanks.get(subject)
   const bank = SUBJECT_MAP[subject].questions.map((item, index) => ({
     id: `${subject}:${index}`,
+    bankQuestionId: bankQuestionIdFor(subject, item.question),
     competencyId: subject,
     question: item.question,
     topic: item.topic,
@@ -90,13 +95,43 @@ export function getTeacherBank(req, res) {
     correctAnswer: item.correctAnswer,
     explanation: item.explanation,
   }))
+  teacherBanks.set(subject, bank)
+  return bank
+}
+
+export function getTeacherBank(req, res) {
+  const filters = req.method === 'POST' ? req.body ?? {} : req.query
+  const { subject, selected = [] } = filters
+  if (typeof subject !== 'string' || !Object.hasOwn(SUBJECT_MAP, subject)) {
+    return res.status(400).json({ error: 'Choose a valid subject.' })
+  }
+  if (!Array.isArray(selected) || selected.length > QUESTION_COUNTS.at(-1)) {
+    return res.status(400).json({ error: 'Select up to 100 questions.' })
+  }
+
+  const excludedIds = new Set()
+  for (const item of selected) {
+    if (isBankQuestionId(item?.bankQuestionId)) {
+      excludedIds.add(item.bankQuestionId)
+    } else {
+      const prompt = text(item?.question)
+      if (prompt && prompt.length <= 5000) excludedIds.add(bankQuestionIdFor(subject, prompt))
+    }
+  }
+  const search = text(filters.search).slice(0, 100).toLowerCase()
+  const bank = teacherBankFor(subject)
   const matches = search
     ? bank.filter((item) => item.question.toLowerCase().includes(search) || item.topic?.toLowerCase().includes(search))
     : bank
+  const available = matches.filter((item) => !excludedIds.has(item.bankQuestionId))
+  const pageSize = 20
+  const totalPages = Math.max(1, Math.ceil(available.length / pageSize))
+  const page = Math.min(readPage(filters.page), totalPages)
   return res.json({
-    questions: matches.slice((page - 1) * pageSize, page * pageSize),
+    questions: available.slice((page - 1) * pageSize, page * pageSize),
     page,
-    totalPages: Math.max(1, Math.ceil(matches.length / pageSize)),
+    totalPages,
+    hasMatches: matches.length > 0,
   })
 }
 
