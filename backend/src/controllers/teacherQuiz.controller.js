@@ -1,16 +1,16 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import mongoose from 'mongoose'
 import Student from '../models/Student.js'
 import TeacherQuiz from '../models/TeacherQuiz.js'
 import TeacherQuizAttempt from '../models/TeacherQuizAttempt.js'
 import { SUBJECT_MAP } from '../utils/questionPool.js'
+import { getTeacherBankQuestions, legacyBankQuestionId } from '../utils/teacherQuestionBank.js'
 
 const ANSWER_IDS = ['A', 'B', 'C', 'D']
 const QUESTION_COUNTS = [20, 30, 50, 100]
 const QUESTION_TIMES = [30, 40, 60, 90, 120]
 const CHOOSE_TOTAL = 'Choose 20, 30, 50, or 100 total questions.'
 const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
-const teacherBanks = new Map()
 
 function readPage(value) {
   const page = Number(value)
@@ -23,10 +23,6 @@ function text(value) {
 
 function isBankQuestionId(value) {
   return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
-}
-
-function bankQuestionIdFor(subject, prompt) {
-  return createHash('sha256').update(`${subject}:${prompt.trim()}`).digest('hex')
 }
 
 function readQuiz(data, publishing) {
@@ -52,20 +48,25 @@ function readQuiz(data, publishing) {
 
   const questions = []
   for (const [index, item] of items.entries()) {
-    const { competencyId, correctAnswer } = item || {}
+    const { competencyId, correctAnswer: answer } = item || {}
+    const correctAnswer = answer === '' ? undefined : answer
     const question = text(item?.question)
     const explanation = text(item?.explanation)
+    const bankQuestionId = isBankQuestionId(item?.bankQuestionId) ? item.bankQuestionId : undefined
+    const reviewLater = !publishing && Boolean(bankQuestionId)
     if (typeof competencyId !== 'string' || !Object.hasOwn(SUBJECT_MAP, competencyId) ||
         question.length === 0 || question.length > 5000 || explanation.length > 2500 ||
-        !ANSWER_IDS.includes(correctAnswer) || !Array.isArray(item.options) || item.options.length !== 4) {
-      return { error: `Question ${index + 1} needs a subject, a prompt, four choices and a correct answer.` }
+        !Array.isArray(item.options) || item.options.length !== 4) {
+      return { error: `Question ${index + 1} needs a subject, a prompt and four choices.` }
+    }
+    if (!ANSWER_IDS.includes(correctAnswer) && !(reviewLater && correctAnswer === undefined)) {
+      return { error: `Choose the correct answer for question ${index + 1}.` }
     }
 
     const options = ANSWER_IDS.map((id) => ({ id, text: text(item.options.find((option) => option?.id === id)?.text) }))
-    if (options.some((option) => !option.text || option.text.length > 1000)) {
+    if (options.some((option) => option.text.length > 1000 || (!option.text && !reviewLater))) {
       return { error: `Question ${index + 1} needs four choices of up to 1000 characters each.` }
     }
-    const bankQuestionId = isBankQuestionId(item.bankQuestionId) ? item.bankQuestionId : undefined
     questions.push({ competencyId, question, options, correctAnswer, explanation, bankQuestionId })
   }
   const quiz = { title, description, questions }
@@ -83,23 +84,7 @@ function notFound(res) {
   return res.status(404).json({ error: 'Quiz not found.' })
 }
 
-function teacherBankFor(subject) {
-  if (teacherBanks.has(subject)) return teacherBanks.get(subject)
-  const bank = SUBJECT_MAP[subject].questions.map((item, index) => ({
-    id: `${subject}:${index}`,
-    bankQuestionId: bankQuestionIdFor(subject, item.question),
-    competencyId: subject,
-    question: item.question,
-    topic: item.topic,
-    options: item.options,
-    correctAnswer: item.correctAnswer,
-    explanation: item.explanation,
-  }))
-  teacherBanks.set(subject, bank)
-  return bank
-}
-
-export function getTeacherBank(req, res) {
+export async function getTeacherBank(req, res) {
   const filters = req.method === 'POST' ? req.body ?? {} : req.query
   const { subject, selected = [] } = filters
   if (typeof subject !== 'string' || !Object.hasOwn(SUBJECT_MAP, subject)) {
@@ -115,15 +100,16 @@ export function getTeacherBank(req, res) {
       excludedIds.add(item.bankQuestionId)
     } else {
       const prompt = text(item?.question)
-      if (prompt && prompt.length <= 5000) excludedIds.add(bankQuestionIdFor(subject, prompt))
+      if (prompt && prompt.length <= 5000) excludedIds.add(legacyBankQuestionId(subject, prompt))
     }
   }
   const search = text(filters.search).slice(0, 100).toLowerCase()
-  const bank = teacherBankFor(subject)
+  const bank = await getTeacherBankQuestions(subject)
   const matches = search
     ? bank.filter((item) => item.question.toLowerCase().includes(search) || item.topic?.toLowerCase().includes(search))
     : bank
-  const available = matches.filter((item) => !excludedIds.has(item.bankQuestionId))
+  const available = matches.filter((item) => !excludedIds.has(item.bankQuestionId) &&
+    !item.legacyBankQuestionIds.some((id) => excludedIds.has(id)))
   const pageSize = 20
   const totalPages = Math.max(1, Math.ceil(available.length / pageSize))
   const page = Math.min(readPage(filters.page), totalPages)

@@ -1,7 +1,9 @@
-const questionHeadingPattern = /^\s*(?:Q\s*)?(\d+)[.)]\s*(.+?)\s*$/
-const optionPattern = /^\s*([A-D])[.)]\s*(.*)$/
+const questionHeadingPattern = /^\s*(?:Q\s*(\d+)[.):]|(\d+)[.)])\s*(.+?)\s*$/i
+const questionNumberPrefix = /^\s*((?:Q\s*\d+[.):]|\d+[.)]))\s*/i
+const optionPattern = /^\s*(\[[\u2713\u2714]\]\s*)?([A-D])[.)]\s*(.*)$/
 const metadataPattern = /^\s*(?:Correct Answer|Answer|Reason|Why|Explanation)\s*:/i
-const sectionHeadingPattern = /^\s*(?:Subject:|\.?\s*TOPIC\s+\d+\s*:|\.?\s*Topic\s+\d+\s*:)/i
+const subjectHeadingPattern = /^\s*Subject\s*:\s*(.+?)\s*$/i
+const sectionHeadingPattern = /^\s*(?:Subject\s*:|\.?\s*TOPIC\s+\d+\s*:)/i
 const topicHeadingPattern = /^\s*\.?\s*(?:TOPIC|Topic)\s+\d+\s*:\s*(.+?)\s*$/i
 
 function normalizeText(value) {
@@ -13,17 +15,17 @@ function normalizeText(value) {
 }
 
 function getQuestionNumber(question) {
-  const match = String(question).match(/^\s*(?:Q\s*)?(\d+)[.)]\s+/i)
-  return match ? Number(match[1]) : null
+  const match = String(question).split(/\r?\n/, 1)[0].match(questionHeadingPattern)
+  return match ? Number(match[1] ?? match[2]) : null
 }
 
 function getQuestionStem(question) {
   const firstLine = String(question).split(/\r?\n/, 1)[0]
-  return normalizeText(firstLine.replace(/^\s*(?:Q\s*)?\d+[.)]\s*/i, ''))
+  return normalizeText(firstLine.replace(questionNumberPrefix, ''))
 }
 
 function getQuestionBody(question) {
-  return normalizeText(String(question).replace(/^\s*(?:Q\s*)?\d+[.)]\s*/i, ''))
+  return normalizeText(String(question).replace(questionNumberPrefix, ''))
 }
 
 function normalizeTopic(topic) {
@@ -66,6 +68,7 @@ function getMetadataMatch(question, metadata) {
 export function parseQuestionMarkdown(markdown) {
   const lines = markdown.split(/\r?\n/)
   const questions = []
+  let currentSubject = ''
   let currentTopic = ''
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -75,7 +78,9 @@ export function parseQuestionMarkdown(markdown) {
       continue
     }
 
-    if (/^\s*Subject\s*:/i.test(lines[index])) {
+    const subjectHeading = lines[index].match(subjectHeadingPattern)
+    if (subjectHeading) {
+      currentSubject = subjectHeading[1]
       currentTopic = ''
       continue
     }
@@ -114,10 +119,11 @@ export function parseQuestionMarkdown(markdown) {
 
       const optionMatch = line.match(optionPattern)
       if (optionMatch) {
-        const id = optionMatch[1].toUpperCase()
+        const [, checked, id, text] = optionMatch
         if (optionMap.has(id)) continue
 
-        activeOption = { id, text: optionMatch[2].trim() }
+        if (checked) correctAnswer = id
+        activeOption = { id, text: text.trim() }
         optionMap.set(id, activeOption)
         continue
       }
@@ -138,9 +144,10 @@ export function parseQuestionMarkdown(markdown) {
     const matchKey = JSON.stringify([stemKey, getOptionsKey(options)])
 
     questions.push({
-      number: Number(heading[1]),
+      number: Number(heading[1] ?? heading[2]),
       question,
       options,
+      subject: currentSubject,
       topic: currentTopic,
       correctAnswer,
       explanation,
@@ -221,7 +228,7 @@ export function createQuestionIndex(questions) {
 }
 
 export function preserveQuestionNumber(existingQuestion, repairedQuestion) {
-  const existingPrefix = String(existingQuestion).match(/^\s*((?:Q\s*)?\d+[.)])\s*/i)
-  const repairedBody = String(repairedQuestion).replace(/^\s*(?:Q\s*)?\d+[.)]\s*/i, '')
+  const existingPrefix = String(existingQuestion).match(questionNumberPrefix)
+  const repairedBody = String(repairedQuestion).replace(questionNumberPrefix, '')
   return existingPrefix ? `${existingPrefix[1]} ${repairedBody}` : repairedBody
 }

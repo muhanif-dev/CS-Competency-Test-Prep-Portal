@@ -21,6 +21,29 @@ const sourceQuestions = parseQuestionMarkdown(
 )
 const sourceQuestionIndex = createQuestionIndex(sourceQuestions)
 
+const nsctSubjectIds = new Map([
+  ['databasesystem', 'databases'],
+  ['cybersecurity', 'cyber-security'],
+  ['operatingsystems', 'operating-systems'],
+  ['computernetworksandcloudcomputing', 'computer-networks'],
+  ['webdevelopment', 'web-development'],
+  ['problemsolvingandanalyticalskills', 'problem-solving-analytical-skills'],
+  ['programming(java)', 'programming-cpp-java-python'],
+  ['programming(python)', 'programming-cpp-java-python'],
+  ['programming(c++)', 'programming-cpp-java-python'],
+  ['softwareengineering', 'software-engineering'],
+  ['ai/machinelearning&dataanalytics', 'ai-machine-learning-data-analytics'],
+  ['datastructures&algorithms', 'data-structures-algorithms'],
+])
+
+export const NSCT_QUESTIONS_BY_SUBJECT = new Map()
+for (const question of sourceQuestions) {
+  const subject = nsctSubjectIds.get(question.subject.toLowerCase().replace(/\s+/g, ''))
+  if (!subject || question.options.length < 2) continue
+  if (!NSCT_QUESTIONS_BY_SUBJECT.has(subject)) NSCT_QUESTIONS_BY_SUBJECT.set(subject, [])
+  NSCT_QUESTIONS_BY_SUBJECT.get(subject).push(question)
+}
+
 function restoreCompletePrompts(questions) {
   return questions.map((question) => {
     const { candidate } = findQuestionMatch(

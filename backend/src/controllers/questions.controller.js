@@ -1,31 +1,9 @@
 import mongoose from 'mongoose';
-import DatabaseQuestion from "../models/DatabaseQuestion.js";
-import CybersecurityQuestion from "../models/CybersecurityQuestion.js";
-import OperatingSystemQuestion from "../models/operatingSystemQuestion.js";
-import ComputerNetworksQuestion from '../models/ComputerNetworksQuestion.js';
-import WebDevelopmentQuestion from '../models/WebDevelopmentQuestion.js';
-import ProblemSolvingQuestion from '../models/ProblemSolvingQuestion.js';
-import ProgrammingQuestion from '../models/ProgrammingQuestion.js';
-import SoftwareEngineeringQuestion from '../models/SoftwareEngineeringQuestion.js';
-import AiMlQuestion from '../models/AiMlQuestion.js';
-import DsaQuestion from '../models/DsaQuestion.js';
+import { questionModels } from '../models/practiceQuestionModels.js';
 import { getQuestionBatch, shuffleArray, SUBJECT_MAP } from '../utils/questionPool.js';
 
 const MAX_QUESTIONS = 100;
 const PRACTICE_DIFFICULTIES = ["Easy", "Medium", "Hard", "Mixed"];
-
-const questionModels = {
-  databases: DatabaseQuestion,
-  "cyber-security": CybersecurityQuestion,
-  "operating-systems": OperatingSystemQuestion,
-  'computer-networks': ComputerNetworksQuestion,
-  'web-development': WebDevelopmentQuestion,
-  'problem-solving-analytical-skills': ProblemSolvingQuestion,
-  'programming-cpp-java-python': ProgrammingQuestion,
-  'software-engineering': SoftwareEngineeringQuestion,
-  'ai-machine-learning-data-analytics': AiMlQuestion,
-  'data-structures-algorithms': DsaQuestion,
-};
 
 function formatPracticeQuiz(batch, difficulty) {
   const questions = batch.questions.map((question, index) => ({
@@ -125,18 +103,7 @@ export async function getSubjectsSummary(req, res) {
   try {
     const summary = [];
 
-    const subjectConfigs = [
-      { id: 'databases', name: 'Databases', model: DatabaseQuestion },
-      { id: 'cyber-security', name: 'Cyber Security', model: CybersecurityQuestion },
-      { id: 'operating-systems', name: 'Operating Systems', model: OperatingSystemQuestion },
-      { id: 'computer-networks', name: 'Computer Networks and Cloud Computing', model: ComputerNetworksQuestion },
-      { id: 'web-development', name: 'Web Development', model: WebDevelopmentQuestion },
-      { id: 'problem-solving-analytical-skills', name: 'Problem Solving and Analytical Skills', model: ProblemSolvingQuestion },
-      { id: 'programming-cpp-java-python', name: 'Programming (C++/Java/Python)', model: ProgrammingQuestion },
-      { id: 'software-engineering', name: 'Software Engineering', model: SoftwareEngineeringQuestion },
-      { id: 'ai-machine-learning-data-analytics', name: 'AI / Machine Learning and Data Analytics', model: AiMlQuestion },
-      { id: 'data-structures-algorithms', name: 'Data Structures & Algorithms', model: DsaQuestion },
-    ];
+    const subjectConfigs = Object.entries(questionModels).map(([id, model]) => ({ id, model, name: SUBJECT_MAP[id].name }));
 
     if (mongoose.connection.readyState !== 1) {
       for (const cfg of subjectConfigs) {

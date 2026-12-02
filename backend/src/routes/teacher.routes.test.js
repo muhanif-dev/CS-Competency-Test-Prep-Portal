@@ -237,6 +237,55 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     assert.equal(restored.questions[0].id, first.questions[0].id)
   })
 
+  await t.test('teacher bank includes questions from practice MongoDB and the NSCT source', async () => {
+    const competencyId = 'computer-networks'
+    const question = 'Which answer identifies the practice-only networking fixture?'
+    await request('/questions', {
+      method: 'POST', token: adminToken, expected: 201, body: {
+        competencyId, question, correctAnswer: 'A',
+        options: ['A', 'B', 'C', 'D'].map((id) => ({ id, text: `Choice ${id}` })),
+      },
+    })
+    const practice = await request(`/questions/quiz?competencyId=${competencyId}&count=1`, { token: studentToken })
+    assert.equal(practice.questions[0].question, question)
+
+    const bank = await request(`/teacher/bank?subject=${competencyId}`, { token: teacherToken })
+    assert.equal(bank.questions[0].question, question)
+    assert.ok(bank.totalPages >= 30)
+    const nsct = await request(`/teacher/bank?subject=${competencyId}&search=${encodeURIComponent('What is data communication?')}`, {
+      token: teacherToken,
+    })
+    assert.ok(nsct.questions.some((item) => item.question.includes('[Direct] What is data communication?') && item.correctAnswer))
+  })
+
+  await t.test('NSCT questions with missing choices or answer keys can be reviewed in a draft', async () => {
+    const db = await request('/teacher/bank?subject=databases&search=' + encodeURIComponent('A database is best described as'), { token: teacherToken })
+    const noAnswer = db.questions.find((item) => !item.correctAnswer && item.options.every((option) => option.text))
+    const programming = await request('/teacher/bank?subject=programming-cpp-java-python&search=' +
+      encodeURIComponent('What does the continue statement do in a loop?'), { token: teacherToken })
+    const missingOptions = programming.questions.find((item) => item.options.some((option) => !option.text))
+    assert.ok(noAnswer)
+    assert.ok(missingOptions)
+    const body = { title: 'NSCT draft for review', questions: [noAnswer, missingOptions] }
+    const { quiz } = await request('/teacher/quizzes', { method: 'POST', body, token: teacherToken, expected: 201 })
+    const path = '/teacher/quizzes/' + quiz._id + '/publish'
+    assert.equal(quiz.questions[0].correctAnswer, undefined)
+    assert.equal(quiz.questions[1].options[3].text, '')
+    await request(path, { method: 'POST', body, token: teacherToken, expected: 400 })
+
+    const completed = {
+      ...body,
+      questions: [
+        { ...noAnswer, correctAnswer: 'A' },
+        { ...missingOptions, correctAnswer: 'B', options: missingOptions.options.map((option) => ({
+          ...option, text: option.text || `Teacher-written choice ${option.id}`,
+        })) },
+      ],
+    }
+    const published = await request(path, { method: 'POST', body: completed, token: teacherToken })
+    assert.equal(published.quiz.status, 'published')
+  })
+
   await t.test('teacher drafts, question bank, publication, and ownership boundaries', async () => {
     const bank = await request('/teacher/bank?subject=databases&search=DBMS', { token: teacherToken })
     const bankQuestion = bank.questions[0]

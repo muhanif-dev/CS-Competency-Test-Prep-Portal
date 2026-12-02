@@ -14,6 +14,21 @@ const sourcePath = fileURLToPath(
   new URL('../NSCT/all-subjects-questions.md', import.meta.url),
 )
 
+test('parses subject boundaries, colon-numbered questions and marked correct choices', () => {
+  const [web, database] = parseQuestionMarkdown(
+    'Subject: Web Development\nQ1: Which element is the main heading?\n' +
+    '[\u2713] A. <h1>\nB. <h2>\nC. <p>\nD. <span>\n' +
+    'Subject : Database System\n1. What stores related data?\n' +
+    'A. Database\nB. Compiler\nC. Editor\nD. Display\n',
+  )
+  assert.equal(web.subject, 'Web Development')
+  assert.equal(web.number, 1)
+  assert.equal(web.options.length, 4)
+  assert.equal(web.correctAnswer, 'A')
+  assert.equal(database.subject, 'Database System')
+  assert.equal(database.correctAnswer, '')
+})
+
 test('parses the complete multiline Python question from the source bank', () => {
   const source = fs.readFileSync(sourcePath, 'utf8')
   const questions = parseQuestionMarkdown(source)

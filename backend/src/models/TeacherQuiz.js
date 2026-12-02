@@ -2,14 +2,14 @@ import mongoose from 'mongoose'
 
 const optionSchema = new mongoose.Schema({
   id: { type: String, required: true },
-  text: { type: String, required: true },
+  text: String,
 }, { _id: false })
 
 const questionSchema = new mongoose.Schema({
   competencyId: { type: String, required: true },
   question: { type: String, required: true },
   options: [optionSchema],
-  correctAnswer: { type: String, required: true },
+  correctAnswer: { type: String, enum: ['A', 'B', 'C', 'D'] },
   explanation: String,
   bankQuestionId: String,
 }, { _id: false })

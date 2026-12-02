@@ -9,6 +9,8 @@ import { useAuth } from '../context/AuthContext'
 import { getCompetencyById } from '../data/competencies'
 import { studentTeacherQuizRequest } from '../services/teacherService'
 
+const ANSWER_KEYS = { A: 'A', B: 'B', C: 'C', D: 'D', 1: 'A', 2: 'B', 3: 'C', 4: 'D' }
+
 function EnterCode() {
   const navigate = useNavigate()
   const [error, setError] = useState('')
@@ -99,7 +101,8 @@ function StudentQuiz({ code }) {
   const secondsPerQuestion = quiz?.secondsPerQuestion
   const total = quiz?.questions.length ?? 0
   const index = progress?.index ?? 0
-  const timedQuizFinished = Boolean(secondsPerQuestion && progress?.index === total)
+  const finished = total > 0 && index === total
+  const question = progress && quiz?.questions[index]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -149,37 +152,48 @@ function StudentQuiz({ code }) {
   }, [code])
 
   useEffect(() => {
-    if (!timedQuizFinished || result) return
+    if (!finished || result) return
     const submission = window.setTimeout(() => submitAnswers(progress.answers), 0)
     return () => window.clearTimeout(submission)
-  }, [timedQuizFinished, progress, result, submitAnswers])
+  }, [finished, progress, result, submitAnswers])
 
-  const advance = useCallback(() => {
+  const advance = useCallback((answer = null) => {
+    const now = Date.now()
     const nextIndex = index + 1
-    const deadline = secondsPerQuestion && nextIndex < total ? Date.now() + secondsPerQuestion * 1000 : null
-    setProgress((current) => current?.index === index ? { ...current, index: nextIndex, deadline } : current)
+    const deadline = secondsPerQuestion && nextIndex < total ? now + secondsPerQuestion * 1000 : null
+    setProgress((current) => {
+      if (current?.index !== index) return current
+      const accepted = answer && (!current.deadline || now < current.deadline)
+      const answers = accepted ? current.answers.map((choice, i) => i === index ? answer : choice) : current.answers
+      return { index: nextIndex, deadline, answers }
+    })
   }, [index, total, secondsPerQuestion])
+
+  useEffect(() => {
+    if (!question || result || pending) return
+    function handleKeyDown(event) {
+      if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+      const target = event.target
+      if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return
+      const answer = ANSWER_KEYS[event.key.toUpperCase()]
+      if (!question.options.some((option) => option.id === answer)) return
+      event.preventDefault()
+      advance(answer)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [question, result, pending, advance])
 
   function startTimedQuiz() {
     setProgress({ index: 0, answers: Array(total).fill(null), deadline: Date.now() + secondsPerQuestion * 1000 })
   }
 
-  function selectAnswer(id) {
-    if (progress.deadline && Date.now() >= progress.deadline) return
-    setProgress((current) => current.index === index ? {
-      ...current, answers: current.answers.map((answer, i) => i === index ? id : answer),
-    } : current)
-  }
-
   function confirmSubmission() {
     const unanswered = total - answered
     const message = unanswered ? `Submit the quiz with ${unanswered} unanswered question(s)?` : 'Submit your answers?'
-    if (!window.confirm(message)) return
-    if (secondsPerQuestion) advance()
-    else void submitAnswers(progress.answers)
+    if (window.confirm(message)) advance()
   }
 
-  const question = progress && quiz?.questions[index]
   const answered = progress?.answers.filter((answer) => answer !== null).length ?? 0
 
   return (
@@ -205,7 +219,7 @@ function StudentQuiz({ code }) {
             <button type="button" className={buttonClass} onClick={startTimedQuiz}>Start quiz</button>
           </div>
         )}
-        {timedQuizFinished && !result && (
+        {finished && !result && (
           error && !pending ? (
             <button type="button" className={buttonClass} onClick={() => submitAnswers(progress.answers)}>Retry submission</button>
           ) : <LoadingSpinner label="Submitting quiz…" />
@@ -220,7 +234,7 @@ function StudentQuiz({ code }) {
         ) : question && (
           <div className={`${panelClass} space-y-5`}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-gray-700">
-              <span>Question {index + 1} of {total}</span>
+              <span aria-live="polite">Question {index + 1} of {total}</span>
               <div className="flex flex-wrap items-center gap-3">
                 <span>{answered} answered</span>
                 {progress.deadline && <QuestionTimer key={index} deadline={progress.deadline} onExpire={advance} />}
@@ -232,12 +246,13 @@ function StudentQuiz({ code }) {
             </div>
             <div className="space-y-2" aria-label="Answer choices">
               {question.options.map((option) => (
-                <QuizOption key={option.id} option={option} selected={progress.answers[index]} disabled={pending} onSelect={selectAnswer} />
+                <QuizOption key={option.id} option={option} selected={progress.answers[index]} disabled={pending} onSelect={advance} />
               ))}
             </div>
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-gray-600">Press A–D or 1–4 to answer.</p>
               {index < total - 1 ? (
-                <button type="button" className={buttonClass} onClick={advance}>Next question</button>
+                <button type="button" className={secondaryButtonClass} onClick={() => advance()}>Skip question</button>
               ) : <button type="button" className={buttonClass} disabled={pending} onClick={confirmSubmission}>{pending ? 'Submitting…' : 'Submit quiz'}</button>}
             </div>
           </div>

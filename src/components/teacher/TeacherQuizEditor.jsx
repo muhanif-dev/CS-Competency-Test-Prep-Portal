@@ -12,8 +12,14 @@ const questionPanelClass = `${panelClass} flex min-h-0 min-w-0 flex-col gap-4`
 const questionListClass = 'min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 focus-visible:outline-2 focus-visible:outline-ulm-purple'
 
 function matchesBankQuestion(selected, bankQuestion) {
-  if (selected.bankQuestionId && bankQuestion.bankQuestionId) return selected.bankQuestionId === bankQuestion.bankQuestionId
+  if (selected.bankQuestionId && bankQuestion.bankQuestionId) {
+    return selected.bankQuestionId === bankQuestion.bankQuestionId || bankQuestion.legacyBankQuestionIds?.includes(selected.bankQuestionId)
+  }
   return selected.competencyId === bankQuestion.competencyId && selected.question.trim() === bankQuestion.question.trim()
+}
+
+function needsAnswerOrChoices(question) {
+  return !question.correctAnswer || question.options.some((option) => !option.text.trim())
 }
 
 function TeacherBank({ onAdd, selected, atLimit }) {
@@ -137,14 +143,14 @@ function TeacherBank({ onAdd, selected, atLimit }) {
                             <dd>
                               <ul className="space-y-1">
                                 {question.options.map(({ id, text }) => (
-                                  <li key={id} className="whitespace-pre-wrap break-words"><span className="font-semibold">{id}.</span> {text}</li>
+                                  <li key={id} className="whitespace-pre-wrap break-words"><span className="font-semibold">{id}.</span> {text || 'Missing choice'}</li>
                                 ))}
                               </ul>
                             </dd>
                           </div>
                           <div>
                             <dt className="font-semibold text-ulm-dark">Correct answer</dt>
-                            <dd>{question.correctAnswer}</dd>
+                            <dd>{question.correctAnswer || 'Set the correct answer after adding this question.'}</dd>
                           </div>
                           {question.explanation && (
                             <div>
@@ -182,7 +188,7 @@ function QuestionFields({ question, onChange }) {
       </label>
       <label className={labelClass}>
         Correct answer
-        <select className={inputClass} value={question.correctAnswer} onChange={(e) => onChange({ correctAnswer: e.target.value })}>
+        <select className={inputClass} value={question.correctAnswer ?? ''} onChange={(e) => onChange({ correctAnswer: e.target.value })}>
           <option value="">Select an answer</option>
           {OPTION_IDS.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
@@ -231,7 +237,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
       if (items.length >= limit || (question.id && items.some((item) => matchesBankQuestion(item, question)))) return items
       return [...items, { ...question, explanation: question.explanation || '', localId }]
     })
-    if (!question.question) setExpanded(localId)
+    if (needsAnswerOrChoices(question)) setExpanded(localId)
   }
 
   function addCustomQuestion() {
@@ -329,6 +335,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
                       <button type="button" className="min-w-0 flex-1 truncate rounded-lg text-left text-sm font-semibold text-ulm-dark hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple"
                         aria-expanded={isExpanded} aria-controls={detailsId} onClick={toggleDetails}>
                         {index + 1}. {question.question || 'New custom question'}
+                        {needsAnswerOrChoices(question) && <span className="ml-2 text-xs text-amber-700">Needs review</span>}
                       </button>
                       <div className="flex shrink-0 items-center gap-2">
                         <button type="button" aria-label={`Remove question ${index + 1}`} className="rounded px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
