@@ -91,6 +91,7 @@ function TeacherQuizzes({ teacher }) {
       .then((result) => {
         if (controller.signal.aborted) return
         setData(result)
+        setPage(result.page)
         setError('')
       })
       .catch((err) => {
@@ -113,6 +114,25 @@ function TeacherQuizzes({ teacher }) {
     try {
       const { quiz } = await teacherRequest(`/quizzes/${id}`)
       setView({ mode: quiz.status === 'published' ? 'published' : 'edit', quiz })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function removeQuiz(quiz) {
+    const publishedNotice = quiz.status === 'published' ? ' Students will lose access to the quiz link.' : ''
+    if (!window.confirm(`Remove “${quiz.title}” from My Quizzes?${publishedNotice}`)) return
+
+    setPending(true)
+    setNotice('')
+    setError('')
+    try {
+      const result = await teacherRequest(`/quizzes/${quiz._id}`, { method: 'DELETE' })
+      setNotice(result.message)
+      setData(null)
+      setRefresh((value) => value + 1)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -159,13 +179,19 @@ function TeacherQuizzes({ teacher }) {
                         <p className="break-words font-semibold text-ulm-dark">{quiz.title}</p>
                         <p className="text-sm capitalize text-gray-600">{quiz.status}</p>
                       </div>
-                      <button type="button" className={secondaryButtonClass} disabled={pending} onClick={() => openQuiz(quiz._id)}>
-                        {quiz.status === 'published' ? 'View quiz' : 'Edit draft'}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" className={secondaryButtonClass} disabled={pending} onClick={() => openQuiz(quiz._id)}>
+                          {quiz.status === 'published' ? 'View quiz' : 'Edit draft'}
+                        </button>
+                        <button type="button" disabled={pending} onClick={() => removeQuiz(quiz)} aria-label={`Remove quiz ${quiz.title}`}
+                          className="rounded-lg border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50">
+                          Remove
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
-                <PageControls page={page} totalPages={data.totalPages} onChange={setPage} disabled={pending} />
+                <PageControls page={data.page} totalPages={data.totalPages} onChange={setPage} disabled={pending} />
               </>
             )}
           </section>

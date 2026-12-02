@@ -21,7 +21,7 @@ const schema = new mongoose.Schema({
   questionCount: Number,
   secondsPerQuestion: Number,
   questions: [questionSchema],
-  status: { type: String, enum: ['draft', 'published'], default: 'draft' },
+  status: { type: String, enum: ['draft', 'published', 'removed'], default: 'draft' },
   joinCode: { type: String, unique: true, sparse: true },
   publishedAt: Date,
 }, { timestamps: true })

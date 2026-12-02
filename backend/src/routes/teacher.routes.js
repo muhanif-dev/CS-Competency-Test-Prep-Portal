@@ -15,6 +15,7 @@ import {
   listTeacherQuizResults,
   listTeacherQuizzes,
   publishTeacherQuiz,
+  removeTeacherQuiz,
   saveTeacherQuiz,
   submitTeacherQuiz,
 } from '../controllers/teacherQuiz.controller.js'
@@ -47,6 +48,7 @@ teacherRouter.get('/quizzes', handle(listTeacherQuizzes))
 teacherRouter.post('/quizzes', quizJson, handle(createTeacherQuiz))
 teacherRouter.get('/quizzes/:id', handle(getTeacherQuiz))
 teacherRouter.put('/quizzes/:id', quizJson, handle(saveTeacherQuiz))
+teacherRouter.delete('/quizzes/:id', handle(removeTeacherQuiz))
 teacherRouter.post('/quizzes/:id/publish', quizJson, handle(publishTeacherQuiz))
 teacherRouter.get('/quizzes/:id/results', handle(listTeacherQuizResults))
 

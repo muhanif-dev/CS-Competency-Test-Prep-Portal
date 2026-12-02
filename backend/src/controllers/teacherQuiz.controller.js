@@ -11,6 +11,7 @@ const QUESTION_COUNTS = [20, 30, 50, 100]
 const QUESTION_TIMES = [30, 40, 60, 90, 120]
 const CHOOSE_TOTAL = 'Choose 20, 30, 50, or 100 total questions.'
 const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
+const VISIBLE_QUIZZES = { status: { $ne: 'removed' } }
 
 function readPage(value) {
   const page = Number(value)
@@ -75,9 +76,10 @@ function readQuiz(data, publishing) {
   return { quiz }
 }
 
-function teacherQuizFilter(req) {
+function teacherQuizFilter(req, { includeRemoved = false } = {}) {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) return null
-  return { _id: req.params.id, teacherId: req.teacher._id }
+  const filter = { _id: req.params.id, teacherId: req.teacher._id }
+  return includeRemoved ? filter : { ...filter, ...VISIBLE_QUIZZES }
 }
 
 function notFound(res) {
@@ -122,15 +124,14 @@ export async function getTeacherBank(req, res) {
 }
 
 export async function listTeacherQuizzes(req, res) {
-  const page = readPage(req.query.page)
   const pageSize = 20
-  const filter = { teacherId: req.teacher._id }
-  const [quizzes, total] = await Promise.all([
-    TeacherQuiz.find(filter).select(QUIZ_LIST_FIELDS).sort({ updatedAt: -1, _id: -1 })
-      .skip((page - 1) * pageSize).limit(pageSize).lean(),
-    TeacherQuiz.countDocuments(filter),
-  ])
-  return res.json({ quizzes, page, totalPages: Math.max(1, Math.ceil(total / pageSize)) })
+  const filter = { teacherId: req.teacher._id, ...VISIBLE_QUIZZES }
+  const total = await TeacherQuiz.countDocuments(filter)
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(readPage(req.query.page), totalPages)
+  const quizzes = await TeacherQuiz.find(filter).select(QUIZ_LIST_FIELDS).sort({ updatedAt: -1, _id: -1 })
+    .skip((page - 1) * pageSize).limit(pageSize).lean()
+  return res.json({ quizzes, page, totalPages })
 }
 
 export async function createTeacherQuiz(req, res) {
@@ -145,6 +146,14 @@ export async function getTeacherQuiz(req, res) {
   const filter = teacherQuizFilter(req)
   const quiz = filter && await TeacherQuiz.findOne(filter).lean()
   return quiz ? res.json({ quiz }) : notFound(res)
+}
+
+export async function removeTeacherQuiz(req, res) {
+  const filter = teacherQuizFilter(req, { includeRemoved: true })
+  if (!filter) return notFound(res)
+  const { matchedCount } = await TeacherQuiz.updateOne(filter, { $set: { status: 'removed' } })
+  if (!matchedCount) return notFound(res)
+  return res.json({ message: 'Quiz removed.' })
 }
 
 async function writeTeacherQuiz(req, res, publishing) {

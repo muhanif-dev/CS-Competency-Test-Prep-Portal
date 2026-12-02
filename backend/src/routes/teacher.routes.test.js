@@ -397,6 +397,33 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     assert.equal(results.results[0].correct, 1)
   })
 
+  await t.test('only the owner can remove a quiz and its student link stops working', async () => {
+    const { quiz: draft } = await request('/teacher/quizzes', {
+      method: 'POST', token: teacherToken, expected: 201, body: { title: 'Draft to remove', questions: [] },
+    })
+    const draftPath = '/teacher/quizzes/' + draft._id
+    const publishedPath = '/teacher/quizzes/' + quizId
+    const remove = (path, token, expected = 200) => request(path, { method: 'DELETE', token, expected })
+    await remove(draftPath, undefined, 401)
+    await remove(draftPath, otherToken, 404)
+    await remove(publishedPath, otherToken, 404)
+
+    await remove(draftPath, teacherToken)
+    await remove(draftPath, teacherToken)
+    await request(draftPath, { token: teacherToken, expected: 404 })
+    await request(draftPath, { method: 'PUT', token: teacherToken, expected: 404, body: { title: draft.title, questions: [] } })
+    await remove(publishedPath, teacherToken)
+    await request(publishedPath + '/results', { token: teacherToken, expected: 404 })
+
+    const list = await request('/teacher/quizzes?page=10000', { token: teacherToken })
+    assert.equal(list.page, list.totalPages)
+    assert.ok(list.quizzes.every((quiz) => quiz._id !== draft._id && quiz._id !== quizId))
+    const studentPath = '/teacher-quizzes/' + joinCode
+    await request(studentPath, { token: studentToken, expected: 404 })
+    await request(studentPath + '/submit', { method: 'POST', token: studentToken, expected: 404, body: { answers: ['A', 'B'] } })
+    assert.equal(await TeacherQuizAttempt.countDocuments({ quizId }), 1)
+  })
+
   await t.test('rejection and revocation block access, with rate limits on repeated applications', async () => {
     await review(teacherId, 'revoke')
     await request('/teacher/me', { token: teacherToken, expected: 403 })
