@@ -1,5 +1,6 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { competencies, getCompetencyById } from '../../data/competencies'
 import { teacherRequest } from '../../services/teacherService'
 import PageControls from './PageControls'
@@ -20,6 +21,22 @@ function matchesBankQuestion(selected, bankQuestion) {
 
 function needsAnswerOrChoices(question) {
   return !question.correctAnswer || question.options.some((option) => !option.text.trim())
+}
+
+function bankTransferPath(button, counter) {
+  if (!button || !counter || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches ||
+    !CSS.supports('offset-path', 'path("M 0 0 L 1 1")')) return null
+  const from = button.getBoundingClientRect()
+  const to = counter.getBoundingClientRect()
+  if (from.bottom <= 0 || from.top >= window.innerHeight) return null
+
+  const startX = from.left + from.width / 2
+  const startY = from.top + from.height / 2
+  const endX = to.left + to.width / 2
+  const endY = Math.min(window.innerHeight - 14, Math.max(14, to.top + to.height / 2))
+  const controlX = (startX + endX) / 2
+  const controlY = Math.max(12, Math.min(startY, endY) - 72)
+  return `path("M ${startX} ${startY} Q ${controlX} ${controlY} ${endX} ${endY}")`
 }
 
 function TeacherBank({ onAdd, selected, atLimit }) {
@@ -115,8 +132,8 @@ function TeacherBank({ onAdd, selected, atLimit }) {
                         {question.topic && <p className="mt-1 text-xs text-gray-600">{question.topic}</p>}
                       </div>
                       <div className="flex shrink-0 items-stretch gap-2">
-                        <button type="button" className={secondaryButtonClass} disabled={atLimit}
-                          onClick={() => onAdd(question)} aria-label={`Add bank question ${question.question}`}>
+                        <button type="button" className={`${secondaryButtonClass} quiz-option-press motion-reduce:transition-none`} disabled={atLimit}
+                          onClick={(event) => onAdd(question, event.currentTarget)} aria-label={`Add bank question ${question.question}`}>
                           Add
                         </button>
                         <button
@@ -127,13 +144,13 @@ function TeacherBank({ onAdd, selected, atLimit }) {
                           className="group inline-flex w-10 items-center justify-center rounded-lg border border-ulm-purple/25 text-ulm-purple transition hover:bg-ulm-lavender/50 focus-visible:outline-2 focus-visible:outline-ulm-purple"
                           onClick={() => setExpandedQuestionId(isExpanded ? null : question.id)}
                         >
-                          <ChevronDown className="h-4 w-4 transition-transform group-aria-expanded:rotate-180" aria-hidden="true" />
+                          <ChevronDown className="h-4 w-4 transition-transform motion-reduce:transition-none group-aria-expanded:rotate-180" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
                     <div id={detailsId} hidden={!isExpanded}>
                       {isExpanded && (
-                        <dl className="mt-3 space-y-2 border-t border-ulm-lavender pt-3 text-sm text-gray-700">
+                        <dl className="quiz-question-enter mt-3 space-y-2 border-t border-ulm-lavender pt-3 text-sm text-gray-700">
                           <div>
                             <dt className="font-semibold text-ulm-dark">Subject</dt>
                             <dd>{getCompetencyById(question.competencyId)?.name}</dd>
@@ -179,7 +196,7 @@ function TeacherBank({ onAdd, selected, atLimit }) {
 
 function QuestionFields({ question, onChange }) {
   return (
-    <div className="grid gap-3 border-t border-ulm-lavender p-4 sm:grid-cols-2">
+    <div className="quiz-question-enter grid gap-3 border-t border-ulm-lavender p-4 sm:grid-cols-2">
       <label className={labelClass}>
         Subject
         <select className={inputClass} value={question.competencyId} onChange={(e) => onChange({ competencyId: e.target.value })}>
@@ -223,20 +240,25 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
     ...question, explanation: question.explanation || '', localId: index,
   })))
   const nextId = useRef(questions.length)
+  const selectedCount = useRef(null)
+  const [addition, setAddition] = useState(null)
   const [expanded, setExpanded] = useState(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const limit = questionCount ?? QUESTION_COUNTS.at(-1)
   const atLimit = questions.length >= limit
   const remaining = questionCount ? questionCount - questions.length : 0
+  const latestAddition = questions.some((item) => item.localId === addition?.localId) ? addition : null
 
-  function addQuestion(question) {
+  function addQuestion(question, addButton) {
     if (atLimit) return
     const localId = nextId.current++
+    const path = bankTransferPath(addButton, selectedCount.current)
     setQuestions((items) => {
       if (items.length >= limit || (question.id && items.some((item) => matchesBankQuestion(item, question)))) return items
       return [...items, { ...question, explanation: question.explanation || '', localId }]
     })
+    setAddition({ localId, path })
     if (needsAnswerOrChoices(question)) setExpanded(localId)
   }
 
@@ -315,7 +337,13 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
           <TeacherBank onAdd={addQuestion} selected={questions} atLimit={atLimit} />
           <section className={questionPanelClass} aria-label="Selected questions">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-ulm-dark">Selected Questions <span className="text-sm font-medium text-gray-600">{questions.length}/{limit}</span></h2>
+              <h2 className="text-lg font-bold text-ulm-dark">
+                Selected Questions{' '}
+                <span ref={selectedCount} key={latestAddition?.localId ?? 'count'}
+                  className={`inline-block rounded-sm text-sm font-medium tabular-nums text-gray-600 ${latestAddition ? 'quiz-count-accent' : ''}`}>
+                  {questions.length}/{limit}
+                </span>
+              </h2>
               <button type="button" className={secondaryButtonClass} disabled={atLimit} onClick={addCustomQuestion}>Add custom question</button>
             </div>
             {questions.length === 0 && <p className="text-sm text-gray-600">Add a bank question or write your own.</p>}
@@ -330,7 +358,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
                 const toggleDetails = () => setExpanded((current) => current === question.localId ? null : question.localId)
 
                 return (
-                  <li key={question.localId} className="rounded-xl border border-ulm-lavender">
+                  <li key={question.localId} className={`rounded-xl border border-ulm-lavender ${latestAddition?.localId === question.localId ? 'quiz-added-question' : ''}`}>
                     <div className="flex items-center gap-2 p-3">
                       <button type="button" className="min-w-0 flex-1 truncate rounded-lg text-left text-sm font-semibold text-ulm-dark hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple"
                         aria-expanded={isExpanded} aria-controls={detailsId} onClick={toggleDetails}>
@@ -345,7 +373,7 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
                         <button type="button" aria-label={`${isExpanded ? 'Hide' : 'Show'} details for question ${index + 1}`}
                           aria-expanded={isExpanded} aria-controls={detailsId} onClick={toggleDetails}
                           className="group inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ulm-purple/25 text-ulm-purple transition hover:bg-ulm-lavender/50 focus-visible:outline-2 focus-visible:outline-ulm-purple">
-                          <ChevronDown className="h-4 w-4 transition-transform group-aria-expanded:rotate-180" aria-hidden="true" />
+                          <ChevronDown className="h-4 w-4 transition-transform motion-reduce:transition-none group-aria-expanded:rotate-180" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -366,6 +394,14 @@ export default function TeacherQuizEditor({ quiz, onSaved, onBack }) {
           {quiz && <button type="submit" value="publish" className={buttonClass} disabled={questions.length === 0 || remaining !== 0}>Publish quiz</button>}
         </div>
       </fieldset>
+      {latestAddition?.path && createPortal(
+        <span key={latestAddition.localId} aria-hidden="true" style={{ offsetPath: latestAddition.path }}
+          className="quiz-bank-transfer pointer-events-none fixed top-0 left-0 z-50 h-6 w-6 place-items-center rounded-full bg-ulm-purple text-white shadow-md"
+          onAnimationEnd={() => setAddition((current) => current?.localId === latestAddition.localId ? { ...current, path: null } : current)}>
+          <Plus className="h-4 w-4" />
+        </span>,
+        document.body,
+      )}
     </form>
   )
 }

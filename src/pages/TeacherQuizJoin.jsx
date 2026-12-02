@@ -1,8 +1,9 @@
-import { Clock } from 'lucide-react'
+import { Check, Clock, Play } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import LoadingSpinner from '../components/LoadingSpinner'
 import PageHero from '../components/PageHero'
+import ProgressBar from '../components/ProgressBar'
 import QuizOption from '../components/QuizOption'
 import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryButtonClass } from '../components/teacher/teacherStyles'
 import { useAuth } from '../context/AuthContext'
@@ -195,6 +196,7 @@ function StudentQuiz({ code }) {
   }
 
   const answered = progress?.answers.filter((answer) => answer !== null).length ?? 0
+  const previousAnswer = progress?.answers[index - 1]
 
   return (
     <>
@@ -216,7 +218,10 @@ function StudentQuiz({ code }) {
           <div className={`${panelClass} space-y-4`}>
             <p className="font-semibold text-ulm-dark">{secondsPerQuestion} seconds per question</p>
             <p className="text-sm text-gray-700">When time runs out, the quiz moves to the next question. The last question’s timer submits your answers.</p>
-            <button type="button" className={buttonClass} onClick={startTimedQuiz}>Start quiz</button>
+            <button type="button" className={`${buttonClass} quiz-start-button gap-2`} onClick={startTimedQuiz}>
+              <Play aria-hidden="true" className="quiz-start-icon h-4 w-4 fill-current" />
+              Start quiz
+            </button>
           </div>
         )}
         {finished && !result && (
@@ -225,9 +230,12 @@ function StudentQuiz({ code }) {
           ) : <LoadingSpinner label="Submitting quiz…" />
         )}
         {result ? (
-          <div className={`${panelClass} space-y-3 text-center`} role="status">
+          <div className={`${panelClass} quiz-result-enter space-y-3 text-center`} role="status">
+            <div className="quiz-result-mark mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-700" aria-hidden="true">
+              <Check className="h-6 w-6" />
+            </div>
             <h2 className="text-xl font-bold text-ulm-dark">Quiz Submitted</h2>
-            <p className="text-3xl font-bold text-ulm-purple">{result.correct} / {result.total}</p>
+            <p className="quiz-result-score text-3xl font-bold text-ulm-purple">{result.correct} / {result.total}</p>
             <p className="text-sm text-gray-700">{result.percentage}% correct</p>
             <Link to="/teacher-quiz" className={secondaryButtonClass}>Join another quiz</Link>
           </div>
@@ -236,13 +244,20 @@ function StudentQuiz({ code }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-gray-700">
               <span aria-live="polite">Question {index + 1} of {total}</span>
               <div className="flex flex-wrap items-center gap-3">
+                {previousAnswer && (
+                  <span key={index} className="quiz-answer-confirm inline-flex items-center gap-1 rounded-md bg-ulm-lavender/50 px-2 py-1 text-xs font-semibold text-ulm-purple">
+                    <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                    {previousAnswer} recorded
+                  </span>
+                )}
                 <span>{answered} answered</span>
                 {progress.deadline && <QuestionTimer key={index} deadline={progress.deadline} onExpire={advance} />}
               </div>
             </div>
+            <ProgressBar current={index} total={total} showLabel={false} />
             <div>
               <p className="mb-2 text-xs font-semibold text-ulm-purple">{getCompetencyById(question.competencyId)?.name}</p>
-              <h2 className="whitespace-pre-wrap break-words text-lg font-bold text-ulm-dark">{question.question}</h2>
+              <h2 key={index} className="quiz-question-enter whitespace-pre-wrap break-words text-lg font-bold text-ulm-dark">{question.question}</h2>
             </div>
             <div className="space-y-2" aria-label="Answer choices">
               {question.options.map((option) => (

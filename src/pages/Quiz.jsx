@@ -68,7 +68,7 @@ export default function QuizPage() {
         <p className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-ulm-purple">
           Question {currentIndex + 1} of {total}
         </p>
-        <h2 className="mt-3 whitespace-pre-wrap text-base sm:text-lg lg:text-xl font-bold leading-relaxed text-ulm-dark break-words">
+        <h2 key={question.id} className="quiz-question-enter mt-3 whitespace-pre-wrap text-base sm:text-lg lg:text-xl font-bold leading-relaxed text-ulm-dark break-words">
           {question.question}
         </h2>
 
@@ -95,12 +95,12 @@ export default function QuizPage() {
             <div className="flex items-center gap-2 font-bold text-sm sm:text-base">
               {isCorrect ? (
                 <>
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" aria-hidden />
+                  <CheckCircle2 className="quiz-feedback-pop h-5 w-5 shrink-0 text-green-600" aria-hidden />
                   <span className="text-green-800">Correct Answer</span>
                 </>
               ) : (
                 <>
-                  <XCircle className="h-5 w-5 shrink-0 text-red-600" aria-hidden />
+                  <XCircle className="quiz-feedback-pop h-5 w-5 shrink-0 text-red-600" aria-hidden />
                   <span className="text-red-800">
                     Incorrect — correct answer is {question.correctAnswer}
                   </span>

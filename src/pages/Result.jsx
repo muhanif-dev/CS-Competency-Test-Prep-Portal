@@ -52,9 +52,9 @@ export default function Result() {
 
   return (
     <section className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-14">
-      <div className="overflow-hidden rounded-2xl border border-ulm-lavender bg-white shadow-md">
+      <div className="quiz-result-enter overflow-hidden rounded-2xl border border-ulm-lavender bg-white shadow-md">
         <div className="bg-gradient-to-r from-ulm-purple to-ulm-purple-dark px-4 py-6 sm:px-6 sm:py-8 text-center text-white">
-          <Award className="mx-auto h-10 w-10 text-ulm-gold" aria-hidden />
+          <Award className="quiz-result-mark mx-auto h-10 w-10 text-ulm-gold" aria-hidden />
           <h1 className="mt-3 text-xl sm:text-2xl font-bold tracking-tight">Quiz Completed</h1>
           {quizMeta && (
             <p className="mt-1.5 text-xs sm:text-sm text-white/90">
@@ -67,7 +67,7 @@ export default function Result() {
         <div className="space-y-6 px-4 py-6 sm:px-6 sm:py-8">
           <div className="text-center">
             <p className="text-xs sm:text-sm font-medium text-gray-500 uppercase tracking-wide">Overall Score</p>
-            <p className="mt-1 text-3xl sm:text-4xl font-extrabold text-ulm-dark">
+            <p className="quiz-result-score mt-1 text-3xl sm:text-4xl font-extrabold text-ulm-dark">
               {correct} <span className="text-xl sm:text-2xl font-semibold text-gray-400">/ {total}</span>
             </p>
             <p className="mt-1 text-base sm:text-lg font-bold text-ulm-purple">{percentage}% Score</p>

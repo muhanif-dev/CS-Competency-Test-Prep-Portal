@@ -638,7 +638,7 @@ export default function LiveQuiz() {
                 )}
               </div>
 
-              <h2 className="whitespace-pre-wrap text-base sm:text-lg lg:text-xl font-bold leading-relaxed text-ulm-dark break-words">
+              <h2 key={currentIndex} className="quiz-question-enter whitespace-pre-wrap text-base sm:text-lg lg:text-xl font-bold leading-relaxed text-ulm-dark break-words">
                 {currentQ.question}
               </h2>
 
@@ -662,16 +662,16 @@ export default function LiveQuiz() {
                       type="button"
                       disabled={isSubmitting}
                       onClick={() => recordAndAdvance(opt.id, false)}
-                      className={`group flex w-full items-start gap-3 rounded-xl border p-3.5 sm:px-4 sm:py-4 text-left transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 focus:ring-offset-1 min-h-[50px] cursor-pointer ${
+                      className={`quiz-option-press group flex w-full items-start gap-3 rounded-xl border p-3.5 sm:px-4 sm:py-4 text-left transition-all duration-150 motion-reduce:transition-none focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 focus:ring-offset-1 min-h-[50px] cursor-pointer ${
                         isSelected
                           ? 'border-ulm-purple bg-ulm-lavender/50 ring-2 ring-ulm-purple/20 text-ulm-dark'
                           : 'border-gray-200 bg-white hover:border-ulm-purple/40 hover:bg-ulm-lavender/20 text-ulm-dark'
                       }`}
                     >
                       <span
-                        className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                        className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg text-xs sm:text-sm font-bold transition-colors motion-reduce:transition-none ${
                           isSelected
-                            ? 'bg-ulm-purple text-white shadow-xs'
+                            ? 'quiz-feedback-pop bg-ulm-purple text-white shadow-xs'
                             : 'bg-ulm-purple/10 text-ulm-purple group-hover:bg-ulm-lavender'
                         }`}
                       >
@@ -766,9 +766,9 @@ export default function LiveQuiz() {
 
               {/* Score Breakdown (Revealed only when Announced by Admin) */}
               {isAnnounced && announcedScore && (
-                <div className="mt-8 rounded-2xl border border-green-200 bg-green-50/60 p-6 text-left">
+                <div className="quiz-result-enter mt-8 rounded-2xl border border-green-200 bg-green-50/60 p-6 text-left">
                   <h3 className="text-base sm:text-lg font-bold text-green-950 flex items-center gap-2 mb-4">
-                    <Award className="h-5 w-5 text-green-600" />
+                    <Award className="quiz-result-mark h-5 w-5 text-green-600" />
                     Official Score Breakdown
                   </h3>
 
@@ -802,7 +802,7 @@ export default function LiveQuiz() {
                   <div className="mt-4 flex items-center justify-between rounded-xl bg-white p-4 border border-green-300">
                     <div>
                       <p className="text-xs font-semibold text-gray-500">Aggregate Score</p>
-                      <p className="text-2xl font-extrabold text-green-700">
+                      <p className="quiz-result-score text-2xl font-extrabold text-green-700">
                         {announcedScore.percentage}%
                       </p>
                     </div>

@@ -33,10 +33,10 @@ export default function QuizOption({
       disabled={disabled || revealed}
       onClick={() => onSelect(option.id)}
       aria-pressed={isSelected}
-      className={`group flex w-full items-start gap-3 rounded-xl border p-3 sm:px-4 sm:py-3.5 text-left transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 focus:ring-offset-1 disabled:cursor-default min-h-[48px] ${stateClasses}`}
+      className={`quiz-option-press group flex w-full items-start gap-3 rounded-xl border p-3 sm:px-4 sm:py-3.5 text-left transition-all duration-150 motion-reduce:transition-none focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 focus:ring-offset-1 disabled:cursor-default min-h-[48px] ${stateClasses}`}
     >
       <span
-        className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+        className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg text-xs sm:text-sm font-bold transition-colors motion-reduce:transition-none ${
           revealed && isCorrect
             ? 'bg-green-600 text-white'
             : revealed && isSelected && !isCorrect

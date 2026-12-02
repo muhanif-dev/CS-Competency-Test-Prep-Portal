@@ -1,4 +1,4 @@
-﻿import { BrainCircuit, ChevronDown, ClipboardList, LogOut, Menu, User, X } from 'lucide-react'
+﻿import { BrainCircuit, ChevronDown, ClipboardList, LogOut, User } from 'lucide-react'
 import { startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -32,8 +32,8 @@ const studentLinks = [
   loginLinks[2],
 ]
 
-const navControlClass = 'flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-ulm-purple lg:w-auto'
-const menuItemClass = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-ulm-dark hover:bg-ulm-lavender/60 hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple'
+const navControlClass = 'flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ulm-purple lg:w-auto'
+const menuItemClass = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-ulm-dark transition-colors duration-100 motion-reduce:transition-none hover:bg-ulm-lavender/60 hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple'
 
 function navLinkClass({ isActive }) {
   return navControlClass + (isActive
@@ -91,21 +91,21 @@ function NavDropdown({ id, label, links, openMenu, setOpenMenu, onNavigate, acti
         type="button"
         aria-expanded={isOpen}
         aria-controls={panelId}
-        className={navControlClass + tone}
+        className={`header-dropdown-trigger ${navControlClass}${tone}`}
         onClick={() => setOpenMenu((current) => current?.id === id && current.pinned ? null : { id, pinned: true })}
       >
         <span className="flex min-w-0 items-center gap-1.5">
           {icon}
           <span className="max-w-32 truncate">{label}</span>
         </span>
-        <ChevronDown className={'h-4 w-4 shrink-0 transition-transform' + (isOpen ? ' rotate-180' : '')} aria-hidden="true" />
+        <ChevronDown className="header-menu-chevron h-4 w-4 shrink-0" aria-hidden="true" />
       </button>
       <div
         id={panelId}
         hidden={!isOpen}
         className="pt-1 lg:absolute lg:right-0 lg:top-full lg:z-10 lg:w-max lg:min-w-48 lg:pt-2"
       >
-        <ul className="space-y-0.5 rounded-xl border border-ulm-lavender bg-white p-1 lg:shadow-lg" aria-labelledby={triggerId}>
+        <ul className={`space-y-0.5 rounded-xl border border-ulm-lavender bg-white p-1 lg:shadow-lg ${isOpen ? 'header-dropdown-enter' : ''}`} aria-labelledby={triggerId}>
           {links.map(({ to, label: itemLabel, dot, icon: Icon }) => (
             <li key={to}>
               <NavLink to={to} onClick={onNavigate} className={menuItemClass}>
@@ -184,7 +184,7 @@ export default function Header() {
         <button
           ref={mobileButtonRef}
           type="button"
-          className="inline-flex shrink-0 rounded-lg p-2 text-ulm-dark hover:bg-ulm-lavender/55 focus-visible:outline-2 focus-visible:outline-ulm-purple lg:hidden"
+          className="header-mobile-toggle inline-flex shrink-0 rounded-lg p-2 text-ulm-dark hover:bg-ulm-lavender/55 focus-visible:outline-2 focus-visible:outline-ulm-purple lg:hidden"
           aria-expanded={drawerOpen}
           aria-controls="header-navigation"
           aria-label={drawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -193,13 +193,17 @@ export default function Header() {
             setDrawerOpen((current) => !current)
           }}
         >
-          {drawerOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          <span className="header-menu-icon relative block h-5 w-5" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
         </button>
 
         <nav
           id="header-navigation"
           aria-label="Main"
-          className={(drawerOpen ? 'flex' : 'hidden') + ' absolute inset-x-0 top-full max-h-[calc(100dvh-3rem)] flex-col gap-2 overflow-y-auto border-b border-ulm-lavender bg-white px-3 py-3 shadow-lg lg:static lg:flex lg:max-h-none lg:flex-row lg:items-center lg:gap-3 lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none'}
+          className={(drawerOpen ? 'header-drawer-enter flex' : 'hidden') + ' absolute inset-x-0 top-full max-h-[calc(100dvh-3rem)] flex-col gap-2 overflow-y-auto border-b border-ulm-lavender bg-white px-3 py-3 shadow-lg lg:static lg:flex lg:max-h-none lg:flex-row lg:items-center lg:gap-3 lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none'}
         >
           <div className="flex flex-col gap-1 lg:flex-row lg:items-center">
             <NavLink to="/" end onClick={closeNavigation} className={navLinkClass}>Home</NavLink>
