@@ -48,6 +48,7 @@ export default function QuizPage() {
       <div className="mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl bg-ulm-lavender/40 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm text-ulm-dark">
         <div className="min-w-0">
           <span className="font-bold text-ulm-purple">{quizMeta?.competencyArea}</span>
+          {quizMeta?.practiceOnly && <span className="ml-2 text-gray-600">Mistake practice</span>}
           {quizMeta?.topic && (
             <>
               <span className="text-gray-400"> · </span>

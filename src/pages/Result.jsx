@@ -1,6 +1,7 @@
 import { Award, BarChart3, CheckCircle2, RefreshCw, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
+import QuizMistakeReview from '../components/QuizMistakeReview'
 import { useAuth } from '../context/AuthContext'
 import { useQuiz } from '../context/QuizContext'
 import { submitQuizAttempt } from '../services/studentService'
@@ -8,13 +9,14 @@ import { submitQuizAttempt } from '../services/studentService'
 export default function Result() {
   const navigate = useNavigate()
   const { isAuthenticated, refreshStudent } = useAuth()
-  const { scoreSummary, quizMeta, questions, answers, retrySameQuiz, resetQuizSession } = useQuiz()
+  const { scoreSummary, quizMeta, questions, answers, completed, startNewQuiz, retrySameQuiz, resetQuizSession } = useQuiz()
+  const practiceOnly = Boolean(quizMeta?.practiceOnly)
 
   const submittedRef = useRef(false)
   const [scoreSaved, setScoreSaved] = useState(false)
 
   useEffect(() => {
-    if (submittedRef.current || questions.length === 0 || !isAuthenticated) return
+    if (!completed || practiceOnly || submittedRef.current || questions.length === 0 || !isAuthenticated) return
     submittedRef.current = true
 
     submitQuizAttempt({
@@ -30,10 +32,13 @@ export default function Result() {
       .catch((err) => {
         console.error('Failed to save score:', err)
       })
-  }, [questions, answers, quizMeta, isAuthenticated, refreshStudent])
+  }, [completed, practiceOnly, questions, answers, quizMeta, isAuthenticated, refreshStudent])
 
   if (questions.length === 0) {
     return <Navigate to="/quiz/setup" replace />
+  }
+  if (!completed) {
+    return <Navigate to="/quiz" replace />
   }
 
   const { correct, wrong, unattempted, total, percentage } = scoreSummary
@@ -42,6 +47,14 @@ export default function Result() {
     submittedRef.current = false
     setScoreSaved(false)
     retrySameQuiz()
+  }
+
+  const handleRetryMistakes = (missedQuestions) => {
+    startNewQuiz({
+      questions: missedQuestions,
+      meta: { ...quizMeta, numberOfQuestions: missedQuestions.length, practiceOnly: true },
+    })
+    navigate('/quiz', { replace: true })
   }
 
   const handleGenerateNewQuiz = () => {
@@ -55,7 +68,9 @@ export default function Result() {
       <div className="quiz-result-enter overflow-hidden rounded-2xl border border-ulm-lavender bg-white shadow-md">
         <div className="bg-gradient-to-r from-ulm-purple to-ulm-purple-dark px-4 py-6 sm:px-6 sm:py-8 text-center text-white">
           <Award className="quiz-result-mark mx-auto h-10 w-10 text-ulm-gold" aria-hidden />
-          <h1 className="mt-3 text-xl sm:text-2xl font-bold tracking-tight">Quiz Completed</h1>
+          <h1 className="mt-3 text-xl sm:text-2xl font-bold tracking-tight">
+            {practiceOnly ? 'Mistake Practice Completed' : 'Quiz Completed'}
+          </h1>
           {quizMeta && (
             <p className="mt-1.5 text-xs sm:text-sm text-white/90">
               {quizMeta.competencyArea}
@@ -87,6 +102,12 @@ export default function Result() {
               <dd className="mt-1 text-lg sm:text-2xl font-extrabold text-gray-700">{unattempted}</dd>
             </div>
           </dl>
+
+          {practiceOnly && <p className="text-center text-sm text-gray-600">Mistake practice does not count toward the leaderboard.</p>}
+
+          {wrong > 0 && (
+            <QuizMistakeReview questions={questions} answers={answers} quizMeta={quizMeta} onRetry={handleRetryMistakes} />
+          )}
 
           {scoreSaved && (
             <div className="flex flex-col sm:flex-row items-center justify-between gap-2 rounded-xl border border-green-200 bg-green-50/70 p-3.5 text-xs sm:text-sm text-green-900">

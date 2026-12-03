@@ -13,7 +13,7 @@ export default function DBQuiz() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const { isAuthenticated, loading: authLoading } = useAuth()
-  const { settings, startNewQuiz, generationToken } = useQuiz()
+  const { settings, startNewQuiz } = useQuiz()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const runId = useRef(0)
@@ -80,8 +80,8 @@ export default function DBQuiz() {
       return
     }
     runFetch()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch when settings/token/fresh changes
-  }, [runFetch, generationToken, freshParam, isAuthenticated, authLoading])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch when settings or fresh changes
+  }, [runFetch, freshParam, isAuthenticated, authLoading])
 
   return (
     <>

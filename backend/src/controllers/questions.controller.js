@@ -12,6 +12,7 @@ function formatPracticeQuiz(batch, difficulty) {
     options: question.options,
     correctAnswer: question.correctAnswer,
     explanation: question.explanation || "",
+    topic: question.topic || "",
     difficulty: question.difficulty,
     competencyName: question.competencyName,
     competencyId: question.competencyId,

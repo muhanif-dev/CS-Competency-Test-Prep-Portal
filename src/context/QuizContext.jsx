@@ -38,7 +38,6 @@ export function QuizProvider({ children }) {
   const [answers, setAnswers] = useState({})
   const [revealed, setRevealed] = useState({})
   const [completed, setCompleted] = useState(false)
-  const [generationToken, setGenerationToken] = useState(0)
 
   const setSettings = useCallback((partial) => {
     setSettingsState((prev) => {
@@ -87,7 +86,6 @@ export function QuizProvider({ children }) {
     setAnswers({})
     setRevealed({})
     setCompleted(false)
-    setGenerationToken((t) => t + 1)
   }, [])
 
   const selectAnswer = useCallback((questionId, optionId) => {
@@ -142,7 +140,7 @@ export function QuizProvider({ children }) {
   }, [questions, answers])
 
   const persistResult = useCallback(() => {
-    if (!quizMeta || questions.length === 0) return
+    if (!quizMeta || quizMeta.practiceOnly || questions.length === 0) return
     const result = {
       ...scoreSummary,
       meta: quizMeta,
@@ -162,7 +160,6 @@ export function QuizProvider({ children }) {
       answers,
       revealed,
       completed,
-      generationToken,
       resetQuizSession,
       getQuestionHistory,
       recordQuestionHistory,
@@ -184,7 +181,6 @@ export function QuizProvider({ children }) {
       answers,
       revealed,
       completed,
-      generationToken,
       resetQuizSession,
       getQuestionHistory,
       recordQuestionHistory,

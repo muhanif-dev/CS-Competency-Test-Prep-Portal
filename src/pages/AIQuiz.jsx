@@ -13,7 +13,7 @@ export default function AIQuiz() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const { isAuthenticated, loading: authLoading } = useAuth()
-  const { settings, startNewQuiz, generationToken, getQuestionHistory, recordQuestionHistory } = useQuiz()
+  const { settings, startNewQuiz, getQuestionHistory, recordQuestionHistory } = useQuiz()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const runId = useRef(0)
@@ -88,14 +88,13 @@ export default function AIQuiz() {
       topicId: settings.topicId,
       questionCount: settings.questionCount,
       difficulty: settings.difficulty,
-      generationToken,
       freshParam,
     })
     if (lastAutoRunKey.current === runKey) return
     lastAutoRunKey.current = runKey
     runGeneration()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- regenerate when settings/token/fresh changes
-  }, [runGeneration, generationToken, freshParam, isAuthenticated, authLoading])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- regenerate when settings or fresh changes
+  }, [runGeneration, freshParam, isAuthenticated, authLoading])
 
   return (
     <>
