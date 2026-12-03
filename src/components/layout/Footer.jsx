@@ -1,10 +1,12 @@
 import { BarChart3, GraduationCap } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { MOCK_PATH, SUBJECTS_PATH } from "../../seo/routes.js";
 
 const footerLinks = [
   { to: "/live-quiz", label: "Live Quiz", isLive: true },
-  { to: "/practice/setup?competency=all", label: "Full Mock Test", isSpecial: true },
+  { to: MOCK_PATH, label: "Full Mock Test", isSpecial: true },
   { to: "/practice/setup", label: "Practice" },
+  { to: SUBJECTS_PATH, label: "Subjects" },
   { to: "/quiz/setup", label: "AI Quiz" },
   { to: "/leaderboard", label: "Leaderboard", isLeaderboard: true },
   { to: "/projects", label: "Projects" },

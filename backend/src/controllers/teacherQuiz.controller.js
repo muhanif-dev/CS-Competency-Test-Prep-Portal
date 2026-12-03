@@ -9,6 +9,7 @@ import { getTeacherBankQuestions, legacyBankQuestionId } from '../utils/teacherQ
 const ANSWER_IDS = ['A', 'B', 'C', 'D']
 const QUESTION_COUNTS = [20, 30, 50, 100]
 const QUESTION_TIMES = [30, 40, 60, 90, 120]
+const MAX_VISIBLE_RESULTS = 100
 const CHOOSE_TOTAL = 'Choose 20, 30, 50, or 100 total questions.'
 const QUIZ_LIST_FIELDS = 'title description status joinCode updatedAt publishedAt'
 const VISIBLE_QUIZZES = { status: { $ne: 'removed' } }
@@ -189,13 +190,51 @@ export function publishTeacherQuiz(req, res) {
   return writeTeacherQuiz(req, res, true)
 }
 
+function scorePercentage(attempt) {
+  return attempt.correct * 100 / attempt.total
+}
+
 function publicScore(attempt) {
   if (!attempt) return null
   return {
     correct: attempt.correct,
     total: attempt.total,
-    percentage: Math.round(attempt.correct * 100 / attempt.total),
+    percentage: Math.round(scorePercentage(attempt)),
     submittedAt: attempt.submittedAt,
+  }
+}
+
+function teacherResult(attempt) {
+  return {
+    id: attempt._id,
+    studentName: attempt.studentId?.fullName || 'Removed student',
+    institution: attempt.studentId?.university,
+    ...publicScore(attempt),
+  }
+}
+
+function groupTeacherResults(attempts) {
+  if (attempts.length === 0) return { averagePercentage: null, best: [], closestToAverage: [], lowest: [] }
+
+  const scored = attempts.map(attempt => ({ attempt, percentage: scorePercentage(attempt) }))
+  const percentages = scored.map(({ percentage }) => percentage)
+  const highestScore = Math.max(...percentages)
+  const lowestScore = Math.min(...percentages)
+  const average = percentages.reduce((sum, percentage) => sum + percentage, 0) / percentages.length
+
+  const best = scored.filter(({ percentage }) => percentage === highestScore)
+  const lowest = highestScore === lowestScore ? [] : scored.filter(({ percentage }) => percentage === lowestScore)
+  const middle = scored.filter(({ percentage }) => percentage > lowestScore && percentage < highestScore)
+  const distanceFromAverage = ({ percentage }) => Math.round(Math.abs(percentage - average) * 1e9)
+  const nearestDistance = Math.min(...middle.map(distanceFromAverage))
+  const closestToAverage = middle.filter(result => distanceFromAverage(result) === nearestDistance)
+  const getAttempt = ({ attempt }) => attempt
+
+  return {
+    averagePercentage: Math.round(average * 10) / 10,
+    best: best.map(getAttempt),
+    closestToAverage: closestToAverage.map(getAttempt),
+    lowest: lowest.map(getAttempt),
   }
 }
 
@@ -204,24 +243,37 @@ export async function listTeacherQuizResults(req, res) {
   const quiz = filter && await TeacherQuiz.exists(filter)
   if (!quiz) return notFound(res)
 
-  const page = readPage(req.query.page)
   const pageSize = 25
-  const attemptFilter = { quizId: quiz._id }
-  const [attempts, total] = await Promise.all([
-    TeacherQuizAttempt.find(attemptFilter).select('studentId correct total submittedAt')
-      .sort({ submittedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize)
-      .populate('studentId', 'fullName university').lean(),
-    TeacherQuizAttempt.countDocuments(attemptFilter),
+  const [{ attempts, totals }] = await TeacherQuizAttempt.aggregate([
+    { $match: { quizId: quiz._id } },
+    { $project: { studentId: 1, correct: 1, total: 1, submittedAt: 1 } },
+    { $facet: {
+      attempts: [{ $sort: { submittedAt: -1, _id: -1 } }, { $limit: MAX_VISIBLE_RESULTS }],
+      totals: [{ $count: 'studentCount' }],
+    } },
   ])
+
+  const studentCount = attempts.length
+  const totalPages = Math.max(1, Math.ceil(studentCount / pageSize))
+  const page = Math.min(readPage(req.query.page), totalPages)
+  const results = attempts.slice((page - 1) * pageSize, page * pageSize)
+  const { averagePercentage, best, closestToAverage, lowest } = groupTeacherResults(attempts)
+  await TeacherQuizAttempt.populate([...new Set([...results, ...best, ...closestToAverage, ...lowest])], {
+    path: 'studentId', select: 'fullName university',
+  })
+
   return res.json({
-    results: attempts.map((attempt) => ({
-      id: attempt._id,
-      studentName: attempt.studentId?.fullName || 'Removed student',
-      institution: attempt.studentId?.university,
-      ...publicScore(attempt),
-    })),
+    results: results.map(teacherResult),
+    summary: {
+      studentCount,
+      totalStudentCount: totals[0]?.studentCount ?? 0,
+      averagePercentage,
+      best: best.map(teacherResult),
+      closestToAverage: closestToAverage.map(teacherResult),
+      lowest: lowest.map(teacherResult),
+    },
     page,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    totalPages,
   })
 }
 

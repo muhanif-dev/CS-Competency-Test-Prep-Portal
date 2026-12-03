@@ -5,6 +5,7 @@ import PageHero from '../components/PageHero'
 import { competencies, getCompetencyById } from '../data/competencies'
 import { useAuth } from '../context/AuthContext'
 import { useQuiz } from '../context/QuizContext'
+import { MOCK_PATH, SUBJECTS_PATH } from '../seo/routes.js'
 
 const QUESTION_COUNTS = [10, 20, 50, 100]
 
@@ -99,6 +100,11 @@ export default function PracticeSetup() {
       />
 
       <section className="mx-auto max-w-xl px-4 py-8 sm:px-6 sm:py-12">
+        <p className="mb-5 text-sm leading-relaxed text-gray-700">
+          Choose a subject for a self-paced multiple-choice quiz. Sign in to start and review your answers after submitting.
+          {' '}<Link to={SUBJECTS_PATH} className="font-semibold text-ulm-purple underline">Try subject samples</Link>
+          {' '}or read the <Link to={MOCK_PATH} className="font-semibold text-ulm-purple underline">full mock test guide</Link>.
+        </p>
         {/* Quick Mode Toggle Banner */}
         <div className="mb-6 flex flex-col sm:flex-row overflow-hidden rounded-xl border border-ulm-lavender bg-white p-1.5 shadow-xs gap-1 sm:gap-0">
           <button

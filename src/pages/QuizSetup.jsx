@@ -2,7 +2,9 @@ import { Play } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import PageHero from '../components/PageHero'
+import SampleQuestions from '../components/SampleQuestions'
 import { competencies, getCompetencyById, getTopicByIds } from '../data/competencies'
+import { studyGuides } from '../data/studyGuides'
 import { useAuth } from '../context/AuthContext'
 import { useQuiz } from '../context/QuizContext'
 
@@ -18,6 +20,7 @@ export default function QuizSetup() {
   const [error, setError] = useState('')
 
   const competencyFromUrl = searchParams.get('competency')
+  const topicFromUrl = searchParams.get('topic')
 
   useEffect(() => {
     if (settings.quizMode !== 'ai' || !COUNTS.includes(settings.questionCount)) {
@@ -26,14 +29,14 @@ export default function QuizSetup() {
         questionCount: COUNTS.includes(settings.questionCount) ? settings.questionCount : COUNTS[0],
       })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
-  }, [])
+  }, [settings.quizMode, settings.questionCount, setSettings])
 
   useEffect(() => {
     if (competencyFromUrl && getCompetencyById(competencyFromUrl)) {
-      setSettings({ competencyId: competencyFromUrl })
+      const selection = getTopicByIds(competencyFromUrl, topicFromUrl)
+      setSettings({ competencyId: competencyFromUrl, topicId: selection?.topic.id ?? '' })
     }
-  }, [competencyFromUrl, setSettings])
+  }, [competencyFromUrl, topicFromUrl, setSettings])
 
   const selectedCompetency = useMemo(
     () => getCompetencyById(settings.competencyId),
@@ -88,6 +91,7 @@ export default function QuizSetup() {
       />
 
       <section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+        <p className="mb-5 text-sm text-gray-700">Set up a quiz for one syllabus topic. Sign in or create a student account to generate questions and save your result.</p>
         <form
           onSubmit={handleGenerate}
           className="space-y-6 rounded-2xl border border-ulm-lavender bg-white p-5 sm:p-7 shadow-xs"
@@ -199,6 +203,9 @@ export default function QuizSetup() {
           </Link>
         </p>
       </section>
+      <div className="mx-auto max-w-3xl px-4 pb-10 sm:px-6">
+        <SampleQuestions title="Example Practice Question" questions={[studyGuides.databases.questions[0]]} />
+      </div>
     </>
   )
 }

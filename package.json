@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/build-site.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test src/utils/quizValidation.test.js src/utils/adminLeaderboard.test.js",
+    "test:seo": "node --test scripts/seo.test.mjs",
     "test:validation": "node src/utils/quizValidation.test.js"
   },
   "dependencies": {

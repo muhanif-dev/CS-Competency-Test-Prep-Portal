@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react'
 
 const STORAGE_KEY = 'cs-prep-quiz-settings'
 const RESULT_KEY = 'cs-prep-last-result'
@@ -24,9 +24,14 @@ function loadSettings() {
 }
 
 const QuizContext = createContext(null)
+const subscribeToHydration = () => () => {}
+const clientSnapshot = () => true
+const serverSnapshot = () => false
 
 export function QuizProvider({ children }) {
-  const [settings, setSettingsState] = useState(loadSettings)
+  const [savedSettings, setSettingsState] = useState(loadSettings)
+  const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot)
+  const settings = hydrated ? savedSettings : defaultSettings
   const [questions, setQuestions] = useState([])
   const [quizMeta, setQuizMeta] = useState(null)
   const [currentIndex, setCurrentIndex] = useState(0)

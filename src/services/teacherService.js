@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { getStoredAdminToken } from './adminService'
-import { getStoredToken } from './studentService'
+import { getStoredToken } from './studentSession'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000').replace(/\/+$/, '')
 const TEACHER_TOKEN_KEY = 'cs_prep_teacher_token'

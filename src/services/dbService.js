@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { getCompetencyById } from '../data/competencies'
-import { getStoredToken } from './studentService'
+import { getStoredToken } from './studentSession'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 

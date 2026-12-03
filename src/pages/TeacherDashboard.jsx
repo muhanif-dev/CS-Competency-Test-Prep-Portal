@@ -4,6 +4,7 @@ import LoadingSpinner from '../components/LoadingSpinner'
 import PageHero from '../components/PageHero'
 import PageControls from '../components/teacher/PageControls'
 import TeacherQuizEditor from '../components/teacher/TeacherQuizEditor'
+import TeacherQuizHighlights from '../components/teacher/TeacherQuizHighlights'
 import { buttonClass, errorClass, inputClass, labelClass, panelClass, secondaryButtonClass, successClass } from '../components/teacher/teacherStyles'
 import { getTeacherToken, removeTeacherToken, teacherRequest } from '../services/teacherService'
 
@@ -50,23 +51,28 @@ function PublishedQuiz({ quiz, onBack }) {
         </div>
         {error ? <p role="alert" className={errorClass}>{error}</p> : !data ? (
           <p role="status" className="text-sm text-gray-600">Loading results…</p>
-        ) : data.results.length === 0 ? <p className="text-sm text-gray-600">No submissions yet.</p> : (
+        ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-ulm-lavender/40 text-ulm-dark"><tr><th scope="col" className="p-3">Student</th><th scope="col" className="p-3">Score</th><th scope="col" className="p-3">Submitted</th></tr></thead>
-                <tbody className="divide-y divide-ulm-lavender">
-                  {data.results.map((item) => (
-                    <tr key={item.id}>
-                      <td className="p-3"><strong>{item.studentName}</strong>{item.institution && <span className="block text-xs text-gray-600">{item.institution}</span>}</td>
-                      <td className="whitespace-nowrap p-3">{item.correct}/{item.total} ({item.percentage}%)</td>
-                      <td className="whitespace-nowrap p-3 text-gray-700">{new Date(item.submittedAt).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <PageControls page={page} totalPages={data.totalPages} onChange={setPage} />
+            {data.summary?.studentCount > 0 && <TeacherQuizHighlights summary={data.summary} />}
+            {data.results.length === 0 ? <p className="text-sm text-gray-600">No submissions yet.</p> : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ulm-lavender/40 text-ulm-dark"><tr><th scope="col" className="p-3">Student</th><th scope="col" className="p-3">Score</th><th scope="col" className="p-3">Submitted</th></tr></thead>
+                    <tbody className="divide-y divide-ulm-lavender">
+                      {data.results.map((item) => (
+                        <tr key={item.id}>
+                          <td className="p-3"><strong>{item.studentName}</strong>{item.institution && <span className="block text-xs text-gray-600">{item.institution}</span>}</td>
+                          <td className="whitespace-nowrap p-3">{item.correct}/{item.total} ({item.percentage}%)</td>
+                          <td className="whitespace-nowrap p-3 text-gray-700">{new Date(item.submittedAt).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <PageControls page={data.page} totalPages={data.totalPages} onChange={setPage} />
+              </>
+            )}
           </>
         )}
       </section>

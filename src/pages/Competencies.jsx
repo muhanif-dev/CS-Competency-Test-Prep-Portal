@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom'
 import CompetencyCard from '../components/CompetencyCard'
 import PageHero from '../components/PageHero'
 import { competencies } from '../data/competencies'
+import { MOCK_PATH } from '../seo/routes.js'
 
 export default function Competencies() {
   return (
     <>
       <PageHero
         title="Competency Areas"
-        subtitle="Explore all 10 official areas with complete syllabus topics or test your knowledge across all subjects."
+        subtitle="Explore all 10 competency areas, study the syllabus topics and try sample questions with explanations."
       />
 
       <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
@@ -32,7 +33,7 @@ export default function Competencies() {
             </div>
           </div>
           <Link
-            to="/practice/setup?competency=all&count=50"
+            to={MOCK_PATH}
             className="inline-flex w-full md:w-auto shrink-0 items-center justify-center gap-2 rounded-lg bg-ulm-purple px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-ulm-purple-dark transition"
           >
             Start Mock Test

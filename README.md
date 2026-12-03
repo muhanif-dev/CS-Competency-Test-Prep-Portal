@@ -60,9 +60,12 @@ npm run lint
 npm test
 npm test --prefix backend
 npm run build
+npm run test:seo
 ```
 
 GitHub Actions runs these checks on pull requests and pushes to `main`. Deploy the Vite app from the repository root and the Express API from `backend` as separate Vercel projects. Set the frontend's `VITE_API_BASE_URL` to the API deployment URL, then set the backend environment variables above using the deployed frontend origin in `CLIENT_ORIGIN`.
+
+The frontend build generates the public HTML pages, `sitemap.xml`, `robots.txt`, and the custom `404.html` in `dist`. For Hostinger or another Apache-compatible host, publish the entire contents of `dist`, including the generated `.htaccess`. Run `npm run preview` to check the built site locally.
 
 ### Repairing Question Prompts
 

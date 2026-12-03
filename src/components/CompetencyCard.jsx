@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpen, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { aiQuizUrl, SUBJECTS_PATH } from '../seo/routes.js'
 
 export default function CompetencyCard({ competency }) {
   return (
@@ -16,7 +17,9 @@ export default function CompetencyCard({ competency }) {
 
       <div className="mt-4 sm:mt-5">
         <h3 className="text-base sm:text-lg font-semibold leading-snug text-ulm-dark break-words">
-          {competency.name}
+          <Link to={`${SUBJECTS_PATH}/${competency.id}`} className="hover:text-ulm-purple hover:underline">
+            {competency.name}
+          </Link>
         </h3>
 
         <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm leading-relaxed text-gray-600">
@@ -35,7 +38,7 @@ export default function CompetencyCard({ competency }) {
           </Link>
 
           <Link
-            to={`/quiz/setup?competency=${competency.id}`}
+            to={aiQuizUrl(competency.id)}
             className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg border border-ulm-purple px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold text-ulm-purple transition-colors hover:bg-ulm-lavender focus:outline-none focus:ring-2 focus:ring-ulm-purple/20 focus:ring-offset-2"
           >
             <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden />

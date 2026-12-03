@@ -29,6 +29,11 @@ export default function TeacherAccess() {
     <>
       <PageHero title="Request Teacher Access" subtitle="For Computer Science faculty. An administrator reviews each request." />
       <section className="mx-auto max-w-2xl space-y-4 px-4 py-8 sm:px-6 sm:py-12">
+        <div className="space-y-2 text-sm leading-relaxed text-gray-700">
+          <h2 className="text-lg font-semibold text-ulm-dark">Who Can Apply</h2>
+          <p>Computer Science faculty at a university can apply using their university email and official CS department email. An administrator verifies the request before enabling teacher sign-in.</p>
+          <p>After approval, you can build a quiz from the question bank, set the question count and optional timer, and share the quiz link with students.</p>
+        </div>
         {message ? (
           <p role="status" className={successClass}>{message}</p>
         ) : (

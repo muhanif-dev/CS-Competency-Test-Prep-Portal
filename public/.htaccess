@@ -1,8 +1,26 @@
 RewriteEngine On
+Options -MultiViews
+ErrorDocument 404 /404.html
 
-# Serve the React app for direct visits to frontend routes.
-RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
-RewriteCond %{REQUEST_URI} !^/(api|assets|\.well-known)(/|$)
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ index.html [L]
+RewriteCond %{HTTP_HOST} ^www\.testprephub\.online(?::[0-9]+)?$ [NC]
+RewriteRule ^ https://testprephub.online%{REQUEST_URI} [R=301,L,NE]
+
+RewriteCond %{THE_REQUEST} \s/+index\.html(?:[?\s]) [NC]
+RewriteRule ^index\.html$ / [R=301,L,NC]
+
+# SITE_ROUTE_ALIASES
+
+RewriteRule ^404/?$ - [R=404,L]
+
+# Serve files and leave non-page namespaces to the hosting configuration.
+RewriteRule ^(?:api|assets|\.well-known)(?:/|$) - [L]
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+RewriteRule ^$ - [L]
+
+# Resolve known pages to their generated HTML and preserve shared quiz links.
+RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+RewriteRule ^([a-z0-9/-]+)$ $1.html [L]
+RewriteRule ^teacher-quiz/[^/]+/?$ teacher-quiz.html [L,NC]
+
+RewriteRule ^ - [R=404,L]

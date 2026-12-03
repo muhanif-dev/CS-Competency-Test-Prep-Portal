@@ -1,19 +1,7 @@
 import axios from 'axios'
+import { getStoredToken, setStoredToken } from './studentSession'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
-const STUDENT_TOKEN_KEY = 'cs_prep_student_token'
-
-export function getStoredToken() {
-  return localStorage.getItem(STUDENT_TOKEN_KEY)
-}
-
-export function setStoredToken(token) {
-  localStorage.setItem(STUDENT_TOKEN_KEY, token)
-}
-
-export function removeStoredToken() {
-  localStorage.removeItem(STUDENT_TOKEN_KEY)
-}
 
 function authHeaders() {
   const token = getStoredToken()

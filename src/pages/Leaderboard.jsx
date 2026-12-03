@@ -5,10 +5,12 @@ import {
   Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import PageHero from '../components/PageHero'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { useAuth } from '../context/AuthContext'
 import { fetchLeaderboard } from '../services/studentService'
+import { MOCK_PATH, SUBJECTS_PATH } from '../seo/routes.js'
 
 function formatRank(rank) {
   if (rank === 1) return '1st'
@@ -60,7 +62,7 @@ export default function Leaderboard() {
     <>
       <PageHero
         title="Global Leaderboard"
-        subtitle="Global student performance rankings across Database, AI-Generated, and Live Quizzes."
+        subtitle="See recorded student rankings across database, AI-generated and live quizzes."
       />
 
       <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
@@ -121,7 +123,11 @@ export default function Leaderboard() {
             <Users className="mx-auto mb-4 h-12 w-12 text-gray-300" />
             <h2 className="text-lg font-bold text-ulm-dark">No Rankings Yet</h2>
             <p className="mt-2 text-sm text-gray-500">
-              Be the first to complete a quiz and claim the top spot!
+              Rankings appear after students complete a quiz. Sign in to save your practice results.
+            </p>
+            <p className="mt-3 text-sm">
+              <Link to={SUBJECTS_PATH} className="font-semibold text-ulm-purple underline">Browse subjects</Link>
+              {' '}or <Link to={MOCK_PATH} className="font-semibold text-ulm-purple underline">try a full mock test</Link>.
             </p>
           </div>
         )}

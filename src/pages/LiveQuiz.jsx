@@ -22,6 +22,7 @@ import {
   submitLiveAnswer,
 } from '../services/liveQuizService'
 import { submitQuizAttempt } from '../services/studentService'
+import { MOCK_PATH, SUBJECTS_PATH } from '../seo/routes.js'
 
 const SEMESTER_OPTIONS = [
   'Semester 1',
@@ -397,6 +398,13 @@ export default function LiveQuiz() {
       />
 
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+        {stage === 'setup' && (
+          <section className="mb-5 space-y-2 rounded-xl bg-ulm-lavender/40 p-4 text-sm leading-relaxed text-gray-700">
+            <h2 className="font-semibold text-ulm-dark">Before You Start</h2>
+            <p>For a scheduled class or institutional session, follow the date and start time shared by your instructor. Sign in as a student and allow {QUESTION_TIME_LIMIT} seconds per question. Scores appear after the exam administrator releases them.</p>
+            <p>Waiting for a session? Try a <Link to={MOCK_PATH} className="font-semibold text-ulm-purple underline">full mock test</Link> or browse <Link to={SUBJECTS_PATH} className="font-semibold text-ulm-purple underline">subject sample questions</Link>.</p>
+          </section>
+        )}
         {/* =========================================================================
             STAGE 1: STUDENT REGISTRATION & QUIZ SETUP
            ========================================================================= */}

@@ -27,8 +27,10 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
 
   const { default: app } = await import('../app.js')
   const { default: Teacher } = await import('../models/Teacher.js')
+  const { default: Student } = await import('../models/Student.js')
   const { default: TeacherAccessAlert } = await import('../models/TeacherAccessAlert.js')
   const { default: TeacherQuizAttempt } = await import('../models/TeacherQuizAttempt.js')
+  const { default: TeacherQuiz } = await import('../models/TeacherQuiz.js')
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise((resolve) => server.close(resolve)))
@@ -395,6 +397,75 @@ test('teacher requests, one-click approval, permissions, and scoring', async (t)
     const results = await request(resultsPath, { token: teacherToken })
     assert.equal(results.results[0].studentName, 'Test Student')
     assert.equal(results.results[0].correct, 1)
+  })
+
+  await t.test('quiz results show the latest 100 students and group tied highlights', async () => {
+    const quiz = await TeacherQuiz.create({
+      teacherId, title: 'Performance highlights', status: 'published', questionCount: 20,
+    })
+    const path = '/teacher/quizzes/' + quiz._id + '/results'
+    const getResults = (page = 1) => request(path + '?page=' + page, { token: teacherToken })
+    await request(path, { token: otherToken, expected: 404 })
+    assert.deepEqual((await getResults()).summary, {
+      studentCount: 0, totalStudentCount: 0, averagePercentage: null, best: [], closestToAverage: [], lowest: [],
+    })
+
+    const scores = [20, 0, 9, 11, 10, 18, 18, 12, 12, 12, 6, 6, ...Array(46).fill(10), ...Array(47).fill(14)]
+    const students = await Student.insertMany(scores.map((_, index) => ({
+      fullName: 'Highlight Student ' + (index + 1),
+      email: 'highlight-' + index + '@example.invalid',
+      university: 'Test University',
+      passwordHash: 'fixture-only',
+    })))
+    const attempts = students.map(({ _id }, index) => ({
+      _id: quiz._id + ':' + _id,
+      quizId: quiz._id,
+      studentId: _id,
+      correct: scores[index],
+      total: 20,
+      submittedAt: new Date(Date.UTC(2026, 0, index + 1)),
+    }))
+    await TeacherQuizAttempt.create(attempts[0])
+    const single = (await getResults()).summary
+    assert.deepEqual(single.best.map(({ studentName }) => studentName), ['Highlight Student 1'])
+    assert.deepEqual(single.closestToAverage, [])
+    assert.deepEqual(single.lowest, [])
+
+    await TeacherQuizAttempt.create(attempts[1])
+    const pair = (await getResults()).summary
+    assert.equal(pair.averagePercentage, 50)
+    assert.deepEqual(pair.closestToAverage, [])
+    assert.deepEqual(pair.lowest.map(({ studentName }) => studentName), ['Highlight Student 2'])
+
+    await TeacherQuizAttempt.insertMany(attempts.slice(2, 4))
+    const evenlySpaced = (await getResults()).summary
+    assert.deepEqual(evenlySpaced.closestToAverage.map(({ percentage }) => percentage), [55, 45])
+
+    await TeacherQuizAttempt.insertMany(attempts.slice(4))
+    const pages = await Promise.all([1, 2, 3, 4].map(getResults))
+    const { studentCount, totalStudentCount, averagePercentage, best, closestToAverage, lowest } = pages[0].summary
+    for (const resultPage of pages) {
+      assert.equal(resultPage.results.length, 25)
+      assert.equal(resultPage.totalPages, 4)
+      assert.deepEqual(resultPage.summary, pages[0].summary)
+    }
+    assert.deepEqual((await getResults(5)).results, pages[3].results)
+    assert.equal(studentCount, 100)
+    assert.equal(totalStudentCount, 105)
+    assert.equal(averagePercentage, 60.1)
+    assert.deepEqual(pages.flatMap(({ results }) => results.map(({ id }) => id)), attempts.slice(5).reverse().map(({ _id }) => _id))
+    assert.deepEqual(best.map(({ studentName }) => studentName), ['Highlight Student 7', 'Highlight Student 6'])
+    assert.deepEqual(closestToAverage.map(({ studentName }) => studentName), ['Highlight Student 10', 'Highlight Student 9', 'Highlight Student 8'])
+    assert.deepEqual(lowest.map(({ studentName }) => studentName), ['Highlight Student 12', 'Highlight Student 11'])
+    assert.deepEqual(best.map(({ percentage }) => percentage), [90, 90])
+    assert.deepEqual(lowest.map(({ percentage }) => percentage), [30, 30])
+
+    await TeacherQuizAttempt.updateMany({ quizId: quiz._id }, { correct: 10 })
+    const tied = (await getResults()).summary
+    assert.equal(tied.best.length, 100)
+    assert.equal(tied.averagePercentage, 50)
+    assert.deepEqual(tied.closestToAverage, [])
+    assert.deepEqual(tied.lowest, [])
   })
 
   await t.test('only the owner can remove a quiz and its student link stops working', async () => {

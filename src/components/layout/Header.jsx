@@ -2,6 +2,7 @@
 import { startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { MOCK_PATH } from '../../seo/routes.js'
 
 const siteLinks = [
   { to: '/leaderboard', label: 'Leaderboard', dot: 'green' },
@@ -12,7 +13,7 @@ const siteLinks = [
 const quizLinks = [
   { to: '/quiz/setup', label: 'AI Quiz', icon: BrainCircuit },
   { to: '/live-quiz', label: 'Live Quiz', dot: 'red' },
-  { to: '/practice/setup?competency=all', label: 'Full Mock Test', icon: ClipboardList },
+  { to: MOCK_PATH, label: 'Full Mock Test', icon: ClipboardList },
 ]
 
 const loginLinks = [
@@ -133,7 +134,7 @@ export default function Header() {
   const mobileButtonRef = useRef(null)
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const onQuizPage = /^\/(?:quiz|practice|live-quiz)(?:\/|$)/.test(pathname)
+  const onQuizPage = /^\/(?:quiz|practice|live-quiz|mock-test)(?:\/|$)/.test(pathname)
 
   function closeNavigation() {
     setOpenMenu(null)
@@ -177,7 +178,7 @@ export default function Header() {
     <header ref={headerRef} className="sticky top-0 z-50 border-b border-ulm-lavender bg-white">
       <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:px-6">
         <Link to="/" onClick={closeNavigation} className="flex min-w-0 items-center gap-2">
-          <img src="/logo.png" alt="" className="h-8 w-8 shrink-0 object-contain" />
+          <img src="/header-logo.png" alt="" width="32" height="32" fetchPriority="low" className="h-8 w-8 shrink-0 object-contain" />
           <span className="truncate text-sm font-bold tracking-tight text-ulm-dark sm:text-base">CS Competency Portal</span>
         </Link>
 
