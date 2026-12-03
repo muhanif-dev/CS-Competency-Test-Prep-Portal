@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import Layout from './components/layout/Layout'
+import GoogleAnalytics from './components/GoogleAnalytics'
 import LoadingSpinner from './components/LoadingSpinner'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider } from './context/AuthContext'
@@ -36,6 +37,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AppRoutes />
+      <GoogleAnalytics />
     </BrowserRouter>
   )
 }
