@@ -12,6 +12,8 @@ import { useAuth } from '../context/AuthContext'
 import { fetchLeaderboard } from '../services/studentService'
 import { MOCK_PATH, SUBJECTS_PATH } from '../seo/routes.js'
 
+const countFormat = new Intl.NumberFormat('en')
+
 function formatRank(rank) {
   if (rank === 1) return '1st'
   if (rank === 2) return '2nd'
@@ -62,7 +64,7 @@ export default function Leaderboard() {
     <>
       <PageHero
         title="Global Leaderboard"
-        subtitle="See recorded student rankings across database, AI-generated and live quizzes."
+        subtitle="Ranked by total correct answers across database, AI-generated and live quizzes. Higher accuracy breaks ties."
       />
 
       <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
@@ -88,8 +90,8 @@ export default function Leaderboard() {
               <p className="font-bold text-ulm-dark text-sm sm:text-base truncate">
                 Your Position: {formatRank(myEntry.rank)}
               </p>
-              <p className="text-xs text-ulm-purple-dark truncate">
-                {myEntry.totalQuizzes} quizzes completed · {myEntry.accuracy}% accuracy
+              <p className="text-xs text-ulm-purple-dark">
+                {countFormat.format(myEntry.totalCorrect ?? 0)} correct answers · {myEntry.accuracy}% accuracy
               </p>
             </div>
           </div>
@@ -155,7 +157,7 @@ export default function Leaderboard() {
                     <th className="px-4 py-3.5 text-center w-20">Rank</th>
                     <th className="px-4 py-3.5 text-left">Student</th>
                     <th className="hidden px-4 py-3.5 text-left sm:table-cell">University</th>
-                    <th className="px-4 py-3.5 text-center">Quizzes</th>
+                    <th aria-sort="descending" className="px-4 py-3.5 text-center">Correct Answers</th>
                     <th className="px-4 py-3.5 text-center">Accuracy</th>
                   </tr>
                 </thead>
@@ -238,9 +240,13 @@ export default function Leaderboard() {
                           <p className="truncate">{entry.university}</p>
                         </td>
 
-                        {/* Quizzes Completed */}
-                        <td className="px-4 py-4 text-center text-sm font-bold text-ulm-dark">
-                          {entry.totalQuizzes}
+                        <td className="px-4 py-4 text-center tabular-nums">
+                          <p className="text-sm font-bold text-ulm-dark">{countFormat.format(entry.totalCorrect ?? 0)}</p>
+                          {entry.totalAttempted != null && (
+                            <p className="mt-0.5 whitespace-nowrap text-xs text-gray-600">
+                              of {countFormat.format(entry.totalAttempted)} questions
+                            </p>
+                          )}
                         </td>
 
                         {/* Accuracy */}
@@ -337,8 +343,10 @@ function PodiumCard({ entry, place, isMe }) {
           )}
         </p>
         <p className="hidden sm:block mt-0.5 text-xs text-gray-500 truncate">{entry.university}</p>
-        <p className={`mt-2.5 text-lg sm:text-2xl font-black ${style.accentColor}`}>{entry.totalQuizzes}</p>
-        <p className="text-xs text-gray-600 font-medium">quizzes completed</p>
+        <p className={`mt-2.5 text-lg sm:text-2xl font-black tabular-nums ${style.accentColor}`}>
+          {countFormat.format(entry.totalCorrect ?? 0)}
+        </p>
+        <p className="text-xs text-gray-600 font-medium">correct answers</p>
         <div className="mt-1.5">
           <span className="inline-flex rounded-md bg-white/90 px-2 py-0.5 text-xs font-bold text-ulm-dark border border-ulm-lavender">
             {entry.accuracy}% accuracy
