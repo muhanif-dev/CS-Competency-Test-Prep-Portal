@@ -1,6 +1,6 @@
 import { Award, CheckCircle2, Flame, Layers } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import CompetencyCard from '../components/CompetencyCard'
+import HomeSubjectCard from '../components/HomeSubjectCard'
 import PendulumHero from '../components/PendulumHero'
 import { competencies } from '../data/competencies'
 import { SUBJECTS_PATH } from '../seo/routes.js'
@@ -85,9 +85,9 @@ export default function Home() {
             Browse All Subjects &rarr;
           </Link>
         </div>
-        <div className="grid gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3 sm:max-lg:[&>article:nth-child(odd):nth-last-child(2)]:col-span-full">
           {competencies.map((c) => (
-            <CompetencyCard key={c.id} competency={c} />
+            <HomeSubjectCard key={c.id} competency={c} />
           ))}
         </div>
       </section>

@@ -3,6 +3,7 @@ import { startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { MOCK_PATH } from '../../seo/routes.js'
+import BubbleFloat from '../BubbleFloat'
 
 const siteLinks = [
   { to: '/leaderboard', label: 'Leaderboard', dot: 'green' },
@@ -33,7 +34,7 @@ const studentLinks = [
   loginLinks[2],
 ]
 
-const navControlClass = 'flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ulm-purple lg:w-auto'
+const navControlClass = 'bubble-float-trigger flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ulm-purple lg:w-auto'
 const menuItemClass = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-ulm-dark transition-colors duration-100 motion-reduce:transition-none hover:bg-ulm-lavender/60 hover:text-ulm-purple focus-visible:outline-2 focus-visible:outline-ulm-purple'
 
 function navLinkClass({ isActive }) {
@@ -54,6 +55,34 @@ function StatusDot({ color }) {
 
 function desktopHover(event) {
   return event.pointerType === 'mouse' && window.matchMedia('(min-width: 64rem) and (hover: hover)').matches
+}
+
+function HeaderNavLink({ to, label, dot, onNavigate }) {
+  const [activeHoverCount, setActiveHoverCount] = useState(0)
+
+  return (
+    <NavLink
+      to={to}
+      end={to === '/'}
+      onClick={onNavigate}
+      className={navLinkClass}
+      onPointerEnter={(event) => {
+        if (event.currentTarget.hasAttribute('aria-current') && desktopHover(event)) {
+          setActiveHoverCount((count) => count + 1)
+        }
+      }}
+    >
+      {({ isActive }) => (
+        <>
+          <BubbleFloat key={`${isActive}-${activeHoverCount}`} />
+          <span className="inline-flex items-center gap-2">
+            {dot && <StatusDot color={dot} />}
+            {label}
+          </span>
+        </>
+      )}
+    </NavLink>
+  )
 }
 
 function NavDropdown({ id, label, links, openMenu, setOpenMenu, onNavigate, active, primary, icon, children }) {
@@ -95,6 +124,7 @@ function NavDropdown({ id, label, links, openMenu, setOpenMenu, onNavigate, acti
         className={`header-dropdown-trigger ${navControlClass}${tone}`}
         onClick={() => setOpenMenu((current) => current?.id === id && current.pinned ? null : { id, pinned: true })}
       >
+        <BubbleFloat />
         <span className="flex min-w-0 items-center gap-1.5">
           {icon}
           <span className="max-w-32 truncate">{label}</span>
@@ -185,7 +215,7 @@ export default function Header() {
         <button
           ref={mobileButtonRef}
           type="button"
-          className="header-mobile-toggle inline-flex shrink-0 rounded-lg p-2 text-ulm-dark hover:bg-ulm-lavender/55 focus-visible:outline-2 focus-visible:outline-ulm-purple lg:hidden"
+          className="header-mobile-toggle bubble-float-trigger inline-flex shrink-0 rounded-lg p-2 text-ulm-dark hover:bg-ulm-lavender/55 focus-visible:outline-2 focus-visible:outline-ulm-purple lg:hidden"
           aria-expanded={drawerOpen}
           aria-controls="header-navigation"
           aria-label={drawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -194,6 +224,7 @@ export default function Header() {
             setDrawerOpen((current) => !current)
           }}
         >
+          <BubbleFloat />
           <span className="header-menu-icon relative block h-5 w-5" aria-hidden="true">
             <span />
             <span />
@@ -207,15 +238,10 @@ export default function Header() {
           className={(drawerOpen ? 'header-drawer-enter flex' : 'hidden') + ' absolute inset-x-0 top-full max-h-[calc(100dvh-3rem)] flex-col gap-2 overflow-y-auto border-b border-ulm-lavender bg-white px-3 py-3 shadow-lg lg:static lg:flex lg:max-h-none lg:flex-row lg:items-center lg:gap-3 lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none'}
         >
           <div className="flex flex-col gap-1 lg:flex-row lg:items-center">
-            <NavLink to="/" end onClick={closeNavigation} className={navLinkClass}>Home</NavLink>
+            <HeaderNavLink to="/" label="Home" onNavigate={closeNavigation} />
             <NavDropdown {...dropdownProps} id="quizzes" label="Generate Quiz" links={quizLinks} active={onQuizPage} />
-            {siteLinks.map(({ to, label, dot }) => (
-              <NavLink key={to} to={to} onClick={closeNavigation} className={navLinkClass}>
-                <span className="inline-flex items-center gap-2">
-                  {dot && <StatusDot color={dot} />}
-                  {label}
-                </span>
-              </NavLink>
+            {siteLinks.map((link) => (
+              <HeaderNavLink key={link.to} {...link} onNavigate={closeNavigation} />
             ))}
           </div>
           <div className="flex flex-col gap-1 border-t border-ulm-lavender pt-2 lg:flex-row lg:items-center lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3">

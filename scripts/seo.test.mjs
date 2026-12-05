@@ -131,6 +131,10 @@ test('11–15, 21, 24. Home, directory and all subject guides expose study conte
     const path = `/competencies/${subject.id}`
     assert(home.includes(`href="${path}"`))
     assert(directory.includes(`href="${path}"`))
+    for (const topic of subject.topics.slice(0, 3)) {
+      const href = aiQuizUrl(subject.id, topic.id).replace('&', '&amp;')
+      assert(home.includes(`href="${href}"`), `Missing prerendered home topic link: ${subject.id}/${topic.id}`)
+    }
     const guide = await html(path)
     assert.match(guide, /Worked Example/)
     assert.match(guide, /aria-label="Breadcrumb"/)
